@@ -9,6 +9,7 @@ import {
   Points,
   SRGBColorSpace,
 } from 'three';
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 
 interface FloatingDustProps {
   count?: number;
@@ -70,6 +71,7 @@ const FloatingDust: React.FC<FloatingDustProps> = ({
   size = 0.16,
 }) => {
   const pointsRef = useRef<Points>(null);
+  const prefersReducedMotion = usePrefersReducedMotion();
   const texture = useMemo(createDustParticleTexture, []);
 
   // Pre-generate randomized initial positions, individual speeds, and drift phase offsets
@@ -114,7 +116,7 @@ const FloatingDust: React.FC<FloatingDustProps> = ({
 
   // Animate particles slowly and smoothly each frame
   useFrame((state, delta) => {
-    if (!pointsRef.current) return;
+    if (!pointsRef.current || prefersReducedMotion) return;
     const attr = pointsRef.current.geometry.attributes.position as Float32BufferAttribute;
     const pos = attr.array as Float32Array;
     const time = state.clock.getElapsedTime();

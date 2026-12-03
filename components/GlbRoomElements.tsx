@@ -1,34 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Float } from '@react-three/drei';
+import { Float, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { playClickSound, playHoverSound } from '../utils/soundEngine';
-import { getPreloadedGlbBuffer } from '../utils/assetPreloader';
+import {
+  extendGlbLoaderWithPreDraco,
+  glbLoadingManager,
+  prewarmDracoDecompressor,
+  subscribeGlbLoaderSettled,
+} from '../utils/preDracoDecompressor';
 import SectionTitle3D from './SectionTitle3D';
 
-const DRACO_DECODER_PATH = 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/';
+export { glbLoadingManager };
 
-// Dedicated LoadingManager isolated from THREE.DefaultLoadingManager so DRACOLoader.preload()
-// and GLTFLoader work never trigger @react-three/drei's useProgress setState during render.
-export const glbLoadingManager = new THREE.LoadingManager();
+export const LIBRARY_URL = './models/library_low_poly.glb';
+export const PROJECTOR_URL = './models/hologram_projector_with_hologram.glb';
+export const LAPTOP_URL = './models/laptop_and_mouse.glb';
+export const IPHONE_URL = './models/iphone_15_pro_max_made_in_blender.glb';
 
-let sharedDracoLoader: DRACOLoader | null = null;
-function getSharedDracoLoader(): DRACOLoader {
-  if (!sharedDracoLoader) {
-    sharedDracoLoader = new DRACOLoader(glbLoadingManager);
-    sharedDracoLoader.setDecoderPath(DRACO_DECODER_PATH);
-    sharedDracoLoader.preload();
-  }
-  return sharedDracoLoader;
-}
-
-export const LIBRARY_FILE = 'library_low_poly.glb';
-export const PROJECTOR_FILE = 'hologram_projector_with_hologram.glb';
-export const LAPTOP_FILE = 'laptop_and_mouse.glb';
-export const IPHONE_FILE = 'iphone_15_pro_max_made_in_blender.glb';
+const ROOM_GLB_URLS = [LIBRARY_URL, PROJECTOR_URL, LAPTOP_URL, IPHONE_URL] as const;
 
 const TARGET_ROOM_SPAN = 22;
 const FLOOR_Y = -0.58;
@@ -41,22 +32,50 @@ const _ledViolet = new THREE.Color('#a855f7');
 const _ledWorkPrimary = new THREE.Color();
 const _ledWorkSecondary = new THREE.Color();
 
-interface CachedGlbEntry {
-  status: 'pending' | 'resolved';
-  promise: Promise<void>;
-  gltf: GLTF | null;
+const settledUrls = new Set<string>();
+const loadedUrls = new Set<string>();
+const failedUrls = new Set<string>();
+const glbListeners = new Set<(loaded: number, total: number) => void>();
+const statusListeners = new Set<() => void>();
+let preloadedAll = false;
+
+export interface RoomGlbStatus {
+  libraryLoaded: boolean;
+  libraryFailed: boolean;
+  projectorLoaded: boolean;
+  projectorFailed: boolean;
+  laptopLoaded: boolean;
+  laptopFailed: boolean;
+  phoneLoaded: boolean;
+  phoneFailed: boolean;
 }
 
-const ROOM_GLB_FILES = [LIBRARY_FILE, PROJECTOR_FILE, LAPTOP_FILE, IPHONE_FILE] as const;
-const glbCache = new Map<string, CachedGlbEntry>();
-const glbListeners = new Set<(loaded: number, total: number) => void>();
+function readRoomGlbStatus(): RoomGlbStatus {
+  return {
+    libraryLoaded: loadedUrls.has(LIBRARY_URL),
+    libraryFailed: failedUrls.has(LIBRARY_URL),
+    projectorLoaded: loadedUrls.has(PROJECTOR_URL),
+    projectorFailed: failedUrls.has(PROJECTOR_URL),
+    laptopLoaded: loadedUrls.has(LAPTOP_URL),
+    laptopFailed: failedUrls.has(LAPTOP_URL),
+    phoneLoaded: loadedUrls.has(IPHONE_URL),
+    phoneFailed: failedUrls.has(IPHONE_URL),
+  };
+}
+
+subscribeGlbLoaderSettled((url, ok) => {
+  if ((ROOM_GLB_URLS as readonly string[]).includes(url) && !settledUrls.has(url)) {
+    settledUrls.add(url);
+    if (ok) loadedUrls.add(url);
+    else failedUrls.add(url);
+    const current = getGlbLoadProgress();
+    glbListeners.forEach((cb) => cb(current.loaded, current.total));
+    statusListeners.forEach((cb) => cb());
+  }
+});
 
 export function getGlbLoadProgress(): { loaded: number; total: number } {
-  let loaded = 0;
-  for (const file of ROOM_GLB_FILES) {
-    if (glbCache.get(file)?.status === 'resolved') loaded += 1;
-  }
-  return { loaded, total: ROOM_GLB_FILES.length };
+  return { loaded: settledUrls.size, total: ROOM_GLB_URLS.length };
 }
 
 export function subscribeGlbProgress(cb: (loaded: number, total: number) => void): () => void {
@@ -68,183 +87,41 @@ export function subscribeGlbProgress(cb: (loaded: number, total: number) => void
   };
 }
 
-function notifyGlbProgress(): void {
-  const current = getGlbLoadProgress();
-  queueMicrotask(() => {
-    glbListeners.forEach((cb) => cb(current.loaded, current.total));
-  });
-}
-
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  const chunkSize = 0x8000;
-  const parts: string[] = [];
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
-    parts.push(String.fromCharCode(...slice));
-  }
-  return btoa(parts.join(''));
-}
-
-async function decodeWithDataUriImage(bufferView: ArrayBuffer, mimeType: string): Promise<HTMLImageElement> {
-  const base64 = arrayBufferToBase64(bufferView);
-  const dataUri = `data:${mimeType};base64,${base64}`;
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`Failed to decode embedded ${mimeType} texture`));
-    img.src = dataUri;
-  });
-}
-
 /**
- * Decodes an embedded GLB bufferView image directly in memory without creating
- * blob: object URLs or invoking fetch(blob:...), preventing sandboxed/intercepted
- * fetch failures in GLTFLoader's ImageBitmapLoader.
+ * Pre-warms the local Draco WASM decompressor and kicks off parallel `useGLTF.preload`
+ * fetches for all room GLB assets so they decode concurrently before render.
  */
-async function decodeBufferViewToTexture(bufferView: ArrayBuffer, mimeType: string): Promise<THREE.Texture> {
-  const blob = new Blob([bufferView], { type: mimeType });
-  if (typeof createImageBitmap === 'function') {
-    try {
-      const bitmap = await createImageBitmap(blob, {
-        premultiplyAlpha: 'none',
-        colorSpaceConversion: 'none',
-      });
-      const texture = new THREE.Texture(bitmap);
-      texture.needsUpdate = true;
-      return texture;
-    } catch {
-      // Fall through to HTMLImageElement data-URI decoding
-    }
-  }
-  const img = await decodeWithDataUriImage(bufferView, mimeType);
-  const texture = new THREE.Texture(img);
-  texture.needsUpdate = true;
-  return texture;
-}
-
-interface GltfParserLike {
-  json?: {
-    images?: Array<{ bufferView?: number; mimeType?: string; extras?: Record<string, unknown> }>;
-  };
-  sourceCache: Record<number, Promise<THREE.Texture>>;
-  loadImageSource: (sourceIndex: number, loader: unknown) => Promise<THREE.Texture>;
-  getDependency: (type: 'bufferView', index: number) => Promise<ArrayBuffer>;
-}
-
-function registerInMemoryTexturePlugin(loader: GLTFLoader): void {
-  loader.register((rawParser) => {
-    const parser = rawParser as unknown as GltfParserLike;
-    const origLoadImageSource = parser.loadImageSource.bind(parser);
-    parser.loadImageSource = (sourceIndex: number, texLoader: unknown) => {
-      const sourceDef = parser.json?.images?.[sourceIndex];
-      if (!sourceDef || sourceDef.bufferView === undefined) {
-        return origLoadImageSource(sourceIndex, texLoader);
-      }
-      const cached = parser.sourceCache[sourceIndex];
-      if (cached !== undefined) {
-        return cached.then((texture) => texture.clone());
-      }
-      const promise = parser
-        .getDependency('bufferView', sourceDef.bufferView)
-        .then(async (bufferView) => {
-          const mimeType = sourceDef.mimeType || 'image/webp';
-          const texture = await decodeBufferViewToTexture(bufferView, mimeType);
-          if (sourceDef.extras && typeof sourceDef.extras === 'object') {
-            Object.assign(texture.userData, sourceDef.extras);
-          }
-          texture.userData.mimeType = mimeType;
-          return texture;
-        });
-      parser.sourceCache[sourceIndex] = promise;
-      return promise;
-    };
-    return { name: 'IN_MEMORY_BUFFER_TEXTURE_DECODER' };
-  });
-}
-
-function loadGlbEntry(fileName: string): CachedGlbEntry {
-  const existing = glbCache.get(fileName);
-  if (existing) return existing;
-
-  const loader = new GLTFLoader(glbLoadingManager);
-  loader.setDRACOLoader(getSharedDracoLoader());
-  registerInMemoryTexturePlugin(loader);
-
-  const entry: CachedGlbEntry = {
-    status: 'pending',
-    promise: Promise.resolve(),
-    gltf: null,
-  };
-
-  entry.promise = new Promise<void>((resolve) => {
-    const onParsed = (gltf: GLTF) => {
-      entry.gltf = gltf;
-      entry.status = 'resolved';
-      notifyGlbProgress();
-      resolve();
-    };
-    const onError = (err: unknown) => {
-      console.warn(`Could not load ./models/${fileName}:`, err);
-      entry.gltf = null;
-      entry.status = 'resolved';
-      notifyGlbProgress();
-      resolve();
-    };
-
-    getPreloadedGlbBuffer(fileName).then((buffer) => {
-      if (buffer) {
-        loader.parse(buffer, './models/', onParsed, onError);
-      } else {
-        loader.load(`./models/${fileName}`, onParsed, undefined, onError);
-      }
-    });
-  });
-
-  glbCache.set(fileName, entry);
-  return entry;
-}
-
 export function preloadAllRoomGlbs(): void {
-  for (const file of ROOM_GLB_FILES) {
-    loadGlbEntry(file);
+  if (preloadedAll) return;
+  preloadedAll = true;
+  prewarmDracoDecompressor();
+  for (const url of ROOM_GLB_URLS) {
+    useGLTF.preload(url, false, true, extendGlbLoaderWithPreDraco);
   }
 }
 
-export function useSuspendedGlb(fileName: string): GLTF | null {
-  const entry = loadGlbEntry(fileName);
-  if (entry.status === 'pending') {
-    throw entry.promise;
-  }
-  return entry.gltf;
+function useRoomGltf(url: string) {
+  return useGLTF(url, false, true, extendGlbLoaderWithPreDraco);
 }
 
 /**
- * Suspends the whole 3D Experience until all 4 studio GLB models finish loading
- * in parallel, preventing old procedural fallbacks from flashing on startup.
+ * Reactive non-suspending hook tracking which Draco GLBs have loaded or failed,
+ * allowing Experience to stream each GLB progressively in its own Suspense boundary.
  */
-export function useAllRoomGlbs(): {
-  libraryLoaded: boolean;
-  projectorLoaded: boolean;
-  laptopLoaded: boolean;
-  phoneLoaded: boolean;
-} {
-  const entries = [
-    loadGlbEntry(LIBRARY_FILE),
-    loadGlbEntry(PROJECTOR_FILE),
-    loadGlbEntry(LAPTOP_FILE),
-    loadGlbEntry(IPHONE_FILE),
-  ];
-  const pending = entries.filter((e) => e.status === 'pending').map((e) => e.promise);
-  if (pending.length > 0) {
-    throw Promise.all(pending);
-  }
-  return {
-    libraryLoaded: Boolean(entries[0].gltf),
-    projectorLoaded: Boolean(entries[1].gltf),
-    laptopLoaded: Boolean(entries[2].gltf),
-    phoneLoaded: Boolean(entries[3].gltf),
-  };
+export function useRoomGlbStatus(): RoomGlbStatus {
+  const [status, setStatus] = useState<RoomGlbStatus>(readRoomGlbStatus);
+
+  useEffect(() => {
+    preloadAllRoomGlbs();
+    const update = () => setStatus(readRoomGlbStatus());
+    statusListeners.add(update);
+    update();
+    return () => {
+      statusListeners.delete(update);
+    };
+  }, []);
+
+  return status;
 }
 
 const disposeClonedMaterials = (root: THREE.Object3D | null): void => {
@@ -364,16 +241,8 @@ function styleLibraryMaterial(
   return cloned;
 }
 
-interface CenteredGlbLibraryProps {
-  editMode?: boolean;
-  onSelectInEditMode?: () => void;
-}
-
-export const CenteredGlbLibrary: React.FC<CenteredGlbLibraryProps> = ({
-  editMode = false,
-  onSelectInEditMode,
-}) => {
-  const gltf = useSuspendedGlb(LIBRARY_FILE);
+export const CenteredGlbLibrary: React.FC = () => {
+  const gltf = useRoomGltf(LIBRARY_URL);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const prefersReducedMotion = usePrefersReducedMotion();
 
@@ -383,15 +252,13 @@ export const CenteredGlbLibrary: React.FC<CenteredGlbLibraryProps> = ({
   const violetLedLightRef = useRef<THREE.PointLight>(null);
 
   const prepared = useMemo(() => {
-    if (!gltf) return null;
+    if (!gltf?.scene) return null;
 
     const primaryLedMats: THREE.MeshStandardMaterial[] = [];
     const secondaryLedMats: THREE.MeshStandardMaterial[] = [];
     const clonedScene = gltf.scene.clone(true);
 
     const wrapper = new THREE.Group();
-    // Keep natural orientation so the open front cutaway faces +Z toward the camera
-    // and bookshelves frame left/right symmetrically instead of placing a solid wall in front.
     wrapper.add(clonedScene);
     wrapper.updateMatrixWorld(true);
 
@@ -528,14 +395,7 @@ export const CenteredGlbLibrary: React.FC<CenteredGlbLibraryProps> = ({
   const upperLightY = bounds.maxY - 1.3;
 
   return (
-    <group
-      name="centered-glb-library"
-      onClick={(e) => {
-        if (!editMode || e.delta > 4) return;
-        e.stopPropagation();
-        onSelectInEditMode?.();
-      }}
-    >
+    <group name="centered-glb-library">
       <primitive object={prepared.wrapper} />
 
       {/* Upper & back-base horizontal cyber LED bars + balanced interior illumination */}
@@ -578,20 +438,12 @@ export const CenteredGlbLibrary: React.FC<CenteredGlbLibraryProps> = ({
   );
 };
 
-interface GlbHologramProjectorProps {
-  editMode?: boolean;
-  onSelectInEditMode?: () => void;
-}
-
-export const GlbHologramProjector: React.FC<GlbHologramProjectorProps> = ({
-  editMode = false,
-  onSelectInEditMode,
-}) => {
-  const gltf = useSuspendedGlb(PROJECTOR_FILE);
+export const GlbHologramProjector: React.FC = () => {
+  const gltf = useRoomGltf(PROJECTOR_URL);
   const projectorRef = useRef<THREE.Group>(null);
 
   const root = useMemo(() => {
-    if (!gltf) return null;
+    if (!gltf?.scene) return null;
     const wrapper = new THREE.Group();
     const cloned = gltf.scene.clone(true);
     wrapper.add(cloned);
@@ -633,15 +485,7 @@ export const GlbHologramProjector: React.FC<GlbHologramProjectorProps> = ({
   if (!root) return null;
 
   return (
-    <group
-      name="glb-hologram-projector"
-      onClick={(e) => {
-        if (!editMode) return;
-        e.stopPropagation();
-        playClickSound();
-        onSelectInEditMode?.();
-      }}
-    >
+    <group name="glb-hologram-projector">
       <group ref={projectorRef}>
         <primitive object={root} />
       </group>
@@ -651,8 +495,6 @@ export const GlbHologramProjector: React.FC<GlbHologramProjectorProps> = ({
 
 interface GlbLaptopStationProps {
   active: boolean;
-  editMode?: boolean;
-  onSelectInEditMode?: () => void;
   onClick: () => void;
   label: string;
   onHoverChange?: (hovering: boolean) => void;
@@ -660,13 +502,11 @@ interface GlbLaptopStationProps {
 
 export const GlbLaptopStation: React.FC<GlbLaptopStationProps> = ({
   active,
-  editMode = false,
-  onSelectInEditMode,
   onClick,
   label,
   onHoverChange,
 }) => {
-  const gltf = useSuspendedGlb(LAPTOP_FILE);
+  const gltf = useRoomGltf(LAPTOP_URL);
   const groupRef = useRef<THREE.Group>(null);
   const [hovered, setHovered] = useState(false);
   const scaleTarget = useMemo(() => new THREE.Vector3(), []);
@@ -676,7 +516,7 @@ export const GlbLaptopStation: React.FC<GlbLaptopStationProps> = ({
   }, [hovered]);
 
   const root = useMemo(() => {
-    if (!gltf) return null;
+    if (!gltf?.scene) return null;
     const wrapper = new THREE.Group();
     const cloned = gltf.scene.clone(true);
     wrapper.add(cloned);
@@ -712,8 +552,8 @@ export const GlbLaptopStation: React.FC<GlbLaptopStationProps> = ({
   useFrame((state) => {
     if (!groupRef.current) return;
     const t = state.clock.getElapsedTime();
-    groupRef.current.position.y = editMode ? 0 : Math.sin(t * 0.5) * 0.008;
-    const s = !editMode && hovered && !active ? 1.06 : 1;
+    groupRef.current.position.y = Math.sin(t * 0.5) * 0.008;
+    const s = hovered && !active ? 1.06 : 1;
     groupRef.current.scale.lerp(scaleTarget.set(s, s, s), 0.12);
   });
 
@@ -726,11 +566,7 @@ export const GlbLaptopStation: React.FC<GlbLaptopStationProps> = ({
       onClick={(e) => {
         e.stopPropagation();
         playClickSound();
-        if (editMode) {
-          onSelectInEditMode?.();
-        } else {
-          onClick();
-        }
+        onClick();
       }}
       onPointerOver={() => {
         setHovered(true);
@@ -757,8 +593,6 @@ export const GlbLaptopStation: React.FC<GlbLaptopStationProps> = ({
 
 interface GlbSmartphoneContactProps {
   active: boolean;
-  editMode?: boolean;
-  onSelectInEditMode?: () => void;
   onClick: () => void;
   label: string;
   visible?: boolean;
@@ -766,13 +600,11 @@ interface GlbSmartphoneContactProps {
 
 export const GlbSmartphoneContact: React.FC<GlbSmartphoneContactProps> = ({
   active,
-  editMode = false,
-  onSelectInEditMode,
   onClick,
   label,
   visible = true,
 }) => {
-  const gltf = useSuspendedGlb(IPHONE_FILE);
+  const gltf = useRoomGltf(IPHONE_URL);
   const rootRef = useRef<THREE.Group>(null);
   const floatRef = useRef<THREE.Group>(null);
   const [hovered, setHovered] = useState(false);
@@ -783,7 +615,7 @@ export const GlbSmartphoneContact: React.FC<GlbSmartphoneContactProps> = ({
   }, [hovered]);
 
   const root = useMemo(() => {
-    if (!gltf) return null;
+    if (!gltf?.scene) return null;
     const wrapper = new THREE.Group();
     const cloned = gltf.scene.clone(true);
     wrapper.add(cloned);
@@ -822,7 +654,7 @@ export const GlbSmartphoneContact: React.FC<GlbSmartphoneContactProps> = ({
       floatRef.current.rotation.y = -0.22 + Math.sin(t * 0.35) * 0.14;
     }
     if (rootRef.current) {
-      const s = visible || editMode ? (!editMode && hovered && !active ? 1.1 : 1) : 0;
+      const s = visible ? (hovered && !active ? 1.1 : 1) : 0;
       rootRef.current.scale.lerp(scaleTarget.set(s, s, s), 0.1);
     }
   });
@@ -836,11 +668,7 @@ export const GlbSmartphoneContact: React.FC<GlbSmartphoneContactProps> = ({
       onClick={(e) => {
         e.stopPropagation();
         playClickSound();
-        if (editMode) {
-          onSelectInEditMode?.();
-        } else {
-          onClick();
-        }
+        onClick();
       }}
       onPointerOver={() => {
         setHovered(true);
@@ -848,7 +676,7 @@ export const GlbSmartphoneContact: React.FC<GlbSmartphoneContactProps> = ({
       }}
       onPointerOut={() => setHovered(false)}
     >
-      <Float speed={editMode ? 0 : 1.8} rotationIntensity={editMode ? 0 : 0.18} floatIntensity={editMode ? 0 : 0.35}>
+      <Float speed={1.8} rotationIntensity={0.18} floatIntensity={0.35}>
         <group ref={floatRef}>
           <primitive object={root} />
         </group>
@@ -859,7 +687,7 @@ export const GlbSmartphoneContact: React.FC<GlbSmartphoneContactProps> = ({
         position={[0, 1.26, 0]}
         hovered={hovered}
         active={active}
-        visible={!active}
+        visible={visible && !active}
       />
     </group>
   );

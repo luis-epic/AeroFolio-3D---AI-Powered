@@ -51,9 +51,6 @@ export default defineConfig(() => {
             ) {
               return 'vendor-r3f';
             }
-            if (id.includes('motion') || id.includes('framer-motion')) {
-              return 'vendor-motion';
-            }
             if (id.includes('lucide-react')) {
               return 'vendor-icons';
             }

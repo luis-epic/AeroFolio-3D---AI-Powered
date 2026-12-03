@@ -1,22 +1,12 @@
-
 import React, { useRef, useState, useMemo, useEffect } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Mesh, Group, Vector3, CylinderGeometry, TorusGeometry, BoxGeometry, PlaneGeometry, SphereGeometry, CircleGeometry } from 'three';
-import { Text, Float, MeshTransmissionMaterial, RoundedBox, Billboard, Sparkles } from '@react-three/drei';
+import { Text, Float, RoundedBox, Billboard, Sparkles, MeshTransmissionMaterial } from '@react-three/drei';
 import { playHoverSound, playClickSound, playTypeSound } from '../utils/soundEngine';
 import SectionTitle3D from './SectionTitle3D';
 
 const _brainScaleVec = new Vector3();
 const _phoneScaleVec = new Vector3();
-
-// Explicitly define JSX intrinsic elements for R3F and HTML to fix Typescript errors
-declare global {
-  namespace JSX {
-    interface IntrinsicElements {
-      [elemName: string]: any;
-    }
-  }
-}
 
 // Helper for hover events
 const useHoverDispatcher = (isHovered: boolean) => {
@@ -29,24 +19,25 @@ const useHoverDispatcher = (isHovered: boolean) => {
     }, [isHovered]);
 };
 
-interface EditableSceneElementProps {
-  editMode?: boolean;
-  onSelectInEditMode?: () => void;
-}
-
-export const ResumePaper: React.FC<EditableSceneElementProps> = ({
-  editMode = false,
-  onSelectInEditMode,
-}) => {
+export const ResumePaper: React.FC = () => {
   const [hovered, setHover] = useState(false);
   useHoverDispatcher(hovered);
 
-  // Memoize geometries
+  // Memoize geometries and dispose on unmount
   const stackGeo = useMemo(() => new BoxGeometry(0.62, 0.02, 0.87), []);
   const topGeo = useMemo(() => new BoxGeometry(0.6, 0.01, 0.85), []);
   const planeGeo = useMemo(() => new PlaneGeometry(0.45, 0.5), []);
   const iconGeo = useMemo(() => new PlaneGeometry(0.12, 0.12), []);
   const liftRef = useRef<Group>(null);
+
+  useEffect(() => {
+    return () => {
+      stackGeo.dispose();
+      topGeo.dispose();
+      planeGeo.dispose();
+      iconGeo.dispose();
+    };
+  }, [stackGeo, topGeo, planeGeo, iconGeo]);
 
   // Hovering lifts the sheet and tips it toward the viewer.
   useFrame(() => {
@@ -56,14 +47,14 @@ export const ResumePaper: React.FC<EditableSceneElementProps> = ({
     group.rotation.x += ((hovered ? 0.7 : 0) - group.rotation.x) * 0.12;
   });
 
-  const handleClick = (e: any) => {
+  const handleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     playClickSound();
-    if (editMode) {
-      onSelectInEditMode?.();
-      return;
-    }
-    window.open('https://luismartinez.dev/cv.pdf', '_blank');
+    const link = document.createElement('a');
+    link.href = 'https://luismartinez.dev/cv.pdf';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.click();
   };
 
   return (
@@ -103,20 +94,25 @@ const SparkleSteam = () => (
     </group>
 )
 
-export const CoffeeMug: React.FC<EditableSceneElementProps> = ({
-  editMode = false,
-  onSelectInEditMode,
-}) => {
+export const CoffeeMug: React.FC = () => {
   const [hovered, setHover] = useState(false);
   
   useHoverDispatcher(hovered);
 
-  // Memoize geometries with reduced segments
+  // Memoize geometries with reduced segments and dispose on unmount
   const mugGeo = useMemo(() => new CylinderGeometry(0.14, 0.12, 0.35, 16), []);
   const coffeeGeo = useMemo(() => new CircleGeometry(0.12, 16), []);
   const handleGeo = useMemo(() => new TorusGeometry(0.09, 0.025, 6, 12, Math.PI), []);
   const mugRef = useRef<Group>(null);
   const spinTarget = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      mugGeo.dispose();
+      coffeeGeo.dispose();
+      handleGeo.dispose();
+    };
+  }, [mugGeo, coffeeGeo, handleGeo]);
 
   // Hovering lifts the mug; a click spins it once.
   useFrame(() => {
@@ -128,17 +124,13 @@ export const CoffeeMug: React.FC<EditableSceneElementProps> = ({
 
   return (
     <group>
-       <Float speed={editMode ? 0 : 2} rotationIntensity={editMode ? 0 : 0.5} floatIntensity={editMode ? 0 : 0.4}>
+       <Float speed={2} rotationIntensity={0.5} floatIntensity={0.4}>
         <group
           ref={mugRef}
           onClick={(e) => {
             e.stopPropagation();
             playClickSound();
-            if (editMode) {
-              onSelectInEditMode?.();
-            } else {
-              spinTarget.current += Math.PI * 2;
-            }
+            spinTarget.current += Math.PI * 2;
           }}
           onPointerOver={() => { setHover(true); playHoverSound(); }}
           onPointerOut={() => setHover(false)}
@@ -168,13 +160,28 @@ interface TechOrbitProps {
   hovered: boolean;
 }
 
-const TechItem = ({ index, total, tech, active, parentHovered }: any) => {
+interface TechItemProps {
+  index: number;
+  total: number;
+  tech: { label: string; color: string };
+  active: boolean;
+  parentHovered: boolean;
+}
+
+const TechItem: React.FC<TechItemProps> = ({ index, total, tech, active, parentHovered }) => {
   const ref = useRef<Group>(null);
-  
+
   // OPTIMIZATION: Use useMemo to prevent creating new objects on every render
   const vec = useMemo(() => new Vector3(), []);
   const sphereGeo = useMemo(() => new SphereGeometry(0.12, 16, 16), []);
   const ringGeo = useMemo(() => new TorusGeometry(0.15, 0.01, 8, 24), []);
+
+  useEffect(() => {
+    return () => {
+      sphereGeo.dispose();
+      ringGeo.dispose();
+    };
+  }, [sphereGeo, ringGeo]);
 
   useFrame((state) => {
     if (!ref.current) return;
@@ -220,10 +227,11 @@ const TechItem = ({ index, total, tech, active, parentHovered }: any) => {
             color="#f8fafc"
             strokeWidth={0.0035}
             strokeColor={tech.color}
-            strokeOpacity={0.75}
-            outlineWidth={0.015}
-            outlineColor="#020617"
-            outlineBlur={0.006}
+            strokeOpacity={0.85}
+            outlineWidth={0.02}
+            outlineColor={tech.color}
+            outlineBlur={0.014}
+            outlineOpacity={0.45}
             anchorX="center"
             anchorY="top"
           >
@@ -237,11 +245,11 @@ const TechItem = ({ index, total, tech, active, parentHovered }: any) => {
 
 export const TechOrbit: React.FC<TechOrbitProps> = ({ active, hovered }) => {
   const techs = useMemo(() => [
-    { label: "React", color: "#67e8f9" },
-    { label: "TypeScript", color: "#60a5fa" },
-    { label: "Next.js", color: "#f8fafc" },
-    { label: "Three.js", color: "#fde047" },
-    { label: "Gemini AI", color: "#c084fc" },
+    { label: "React", color: "#00E5FF" },
+    { label: "TypeScript", color: "#38BDF8" },
+    { label: "Next.js", color: "#F8FAFC" },
+    { label: "Three.js", color: "#10B981" },
+    { label: "Gemini AI", color: "#C084FC" },
   ], []);
 
   return (
@@ -266,8 +274,6 @@ interface LaptopProps {
   active: boolean;
   label: string;
   onHoverChange?: (isHovering: boolean) => void;
-  editMode?: boolean;
-  onSelectInEditMode?: () => void;
 }
 
 const TypewriterText = () => {
@@ -326,20 +332,28 @@ export const Laptop: React.FC<LaptopProps> = ({
   active,
   label,
   onHoverChange,
-  editMode = false,
-  onSelectInEditMode,
 }) => {
   const groupRef = useRef<Group>(null);
   const screenRef = useRef<Group>(null);
   const [hovered, setHover] = useState(false);
   const scaleTarget = useMemo(() => new Vector3(), []);
   
-  // Memoize geometries for performance
+  // Memoize geometries for performance and dispose on unmount
   const chassisGeo = useMemo(() => new BoxGeometry(1.5, 0.06, 1), []);
   const screenGeo = useMemo(() => new BoxGeometry(1.5, 1.0, 0.04), []);
   const screenSurfaceGeo = useMemo(() => new PlaneGeometry(1.46, 0.96), []);
   const trackpadGeo = useMemo(() => new PlaneGeometry(0.6, 0.32), []);
   const keyboardAreaGeo = useMemo(() => new PlaneGeometry(1.3, 0.45), []);
+
+  useEffect(() => {
+    return () => {
+      chassisGeo.dispose();
+      screenGeo.dispose();
+      screenSurfaceGeo.dispose();
+      trackpadGeo.dispose();
+      keyboardAreaGeo.dispose();
+    };
+  }, [chassisGeo, screenGeo, screenSurfaceGeo, trackpadGeo, keyboardAreaGeo]);
   
   useHoverDispatcher(hovered);
 
@@ -359,8 +373,8 @@ export const Laptop: React.FC<LaptopProps> = ({
   useFrame((state) => {
     if (groupRef.current) {
       const t = state.clock.getElapsedTime();
-      groupRef.current.position.y = editMode ? 0 : 0.45 + Math.sin(t * 0.5) * 0.005;
-      const scale = !editMode && hovered && !active ? 1.06 : 1;
+      groupRef.current.position.y = 0.45 + Math.sin(t * 0.5) * 0.005;
+      const scale = hovered && !active ? 1.06 : 1;
       groupRef.current.scale.lerp(scaleTarget.set(scale, scale, scale), 0.12);
     }
     // The lid starts closed and eases to its angle, so it opens on load and
@@ -380,11 +394,7 @@ export const Laptop: React.FC<LaptopProps> = ({
       onClick={(e) => {
         e.stopPropagation();
         playClickSound();
-        if (editMode) {
-          onSelectInEditMode?.();
-        } else {
-          onClick();
-        }
+        onClick();
       }}
       onPointerOver={handlePointerOver}
       onPointerOut={handlePointerOut}
@@ -449,8 +459,7 @@ interface BrainProps {
   active: boolean;
   label: string;
   visible?: boolean;
-  editMode?: boolean;
-  onSelectInEditMode?: () => void;
+  lowPerf?: boolean;
 }
 
 export const Brain: React.FC<BrainProps> = ({
@@ -458,28 +467,54 @@ export const Brain: React.FC<BrainProps> = ({
   active,
   label,
   visible = true,
-  editMode = false,
-  onSelectInEditMode,
+  lowPerf = false,
 }) => {
   const meshRef = useRef<Mesh>(null);
   const innerRef = useRef<Mesh>(null);
+  const innerCoreRef = useRef<Mesh>(null);
+  const innerAccentRef = useRef<Mesh>(null);
+  const ring1Ref = useRef<Mesh>(null);
+  const ring2Ref = useRef<Mesh>(null);
+  const ring3Ref = useRef<Mesh>(null);
   const groupRef = useRef<Group>(null);
   const [hovered, setHover] = useState(false);
   useHoverDispatcher(hovered);
 
   useFrame((state) => {
     const t = state.clock.getElapsedTime();
+    const speedBoost = hovered || active ? 1.45 : 1;
+
     if (meshRef.current) {
-      meshRef.current.position.y = Math.sin(t) * 0.1;
+      meshRef.current.position.y = Math.sin(t) * 0.08;
       meshRef.current.rotation.x = t * 0.2;
       meshRef.current.rotation.y = t * 0.3;
     }
+    if (innerCoreRef.current) {
+      innerCoreRef.current.rotation.x = t * 0.45;
+      innerCoreRef.current.rotation.y = -t * 0.65;
+    }
     if (innerRef.current) {
-      innerRef.current.rotation.x = -t * 0.2;
-      innerRef.current.rotation.y = -t * 0.5;
+      innerRef.current.rotation.x = -t * 0.28;
+      innerRef.current.rotation.y = -t * 0.52;
+    }
+    if (innerAccentRef.current) {
+      innerAccentRef.current.rotation.y = t * 0.4;
+      innerAccentRef.current.rotation.z = -t * 0.35;
+    }
+    if (ring1Ref.current) {
+      ring1Ref.current.rotation.x = 0.85 + t * 0.42 * speedBoost;
+      ring1Ref.current.rotation.y = 0.5 + t * 0.55 * speedBoost;
+    }
+    if (ring2Ref.current) {
+      ring2Ref.current.rotation.x = -0.65 - t * 0.35 * speedBoost;
+      ring2Ref.current.rotation.z = 0.9 + t * 0.48 * speedBoost;
+    }
+    if (ring3Ref.current) {
+      ring3Ref.current.rotation.y = -0.75 + t * 0.38 * speedBoost;
+      ring3Ref.current.rotation.z = -0.55 - t * 0.44 * speedBoost;
     }
     if (groupRef.current) {
-      const targetScale = visible || editMode ? (!editMode && hovered && !active ? 1.12 : 1) : 0;
+      const targetScale = visible ? (hovered && !active ? 1.12 : 1) : 0;
       groupRef.current.scale.lerp(_brainScaleVec.set(targetScale, targetScale, targetScale), 0.1);
     }
   });
@@ -490,48 +525,121 @@ export const Brain: React.FC<BrainProps> = ({
       onClick={(e) => {
         e.stopPropagation();
         playClickSound();
-        if (editMode) {
-          onSelectInEditMode?.();
-        } else {
-          onClick();
-        }
+        onClick();
       }}
       onPointerOver={() => { setHover(true); playHoverSound(); }}
       onPointerOut={() => setHover(false)}
     >
-      <Float speed={2} rotationIntensity={0.5} floatIntensity={0.5}>
+      <Float speed={2} rotationIntensity={0.4} floatIntensity={0.45}>
+        {/* Outer refractive crystal prism (skips extra FBO pass on lowPerf GPUs) */}
         <mesh ref={meshRef}>
           <icosahedronGeometry args={[0.7, 0]} />
-          <MeshTransmissionMaterial
-            backside={false}
-            samples={1}
-            resolution={256}
-            thickness={0.2}
-            chromaticAberration={0.1}
-            anisotropy={0.1}
-            distortion={0.1}
-            distortionScale={0.1}
-            temporalDistortion={0.1}
-            color={active ? "#f472b6" : "#e2e8f0"}
-            roughness={0.1}
+          {lowPerf ? (
+            <meshPhysicalMaterial
+              color={active ? '#f3e8ff' : '#e0f2fe'}
+              roughness={0.08}
+              metalness={0.12}
+              clearcoat={1}
+              transparent
+              opacity={0.36}
+              depthWrite={false}
+            />
+          ) : (
+            <MeshTransmissionMaterial
+              backside
+              samples={6}
+              resolution={256}
+              thickness={0.42}
+              roughness={0.04}
+              ior={1.5}
+              chromaticAberration={0.55}
+              anisotropy={0.35}
+              distortion={0.07}
+              distortionScale={0.18}
+              temporalDistortion={0.08}
+              attenuationColor="#f8fafc"
+              attenuationDistance={2.5}
+              color={active ? '#f3e8ff' : '#e0f2fe'}
+            />
+          )}
+        </mesh>
+
+        {/* Inner red triangular geometric centerpiece (tetrahedron) */}
+        <mesh ref={innerCoreRef}>
+          <tetrahedronGeometry args={[0.35, 0]} />
+          <meshStandardMaterial
+            color="#ef4444"
+            emissive="#ff1e38"
+            emissiveIntensity={2.1}
+            roughness={0.18}
+            metalness={0.45}
+            flatShading
+            toneMapped={false}
           />
         </mesh>
-        <mesh ref={innerRef} scale={0.4}>
-           <octahedronGeometry args={[1, 0]} />
-           <meshBasicMaterial color={active ? "#db2777" : "#ec4899"} wireframe toneMapped={false} />
+        <mesh ref={innerRef}>
+          <tetrahedronGeometry args={[0.45, 0]} />
+          <meshStandardMaterial
+            color="#00e5ff"
+            emissive="#00e5ff"
+            emissiveIntensity={1.6}
+            wireframe
+            toneMapped={false}
+          />
         </mesh>
-        <mesh rotation={[1, 1, 1]}>
-          <torusGeometry args={[0.9, 0.02, 16, 100]} />
-          <meshBasicMaterial color={hovered ? "#f472b6" : "#4b5563"} transparent opacity={0.3} />
+        <mesh ref={innerAccentRef}>
+          <octahedronGeometry args={[0.5, 0]} />
+          <meshStandardMaterial
+            color="#c084fc"
+            emissive={active ? '#f472b6' : '#a855f7'}
+            emissiveIntensity={1.35}
+            wireframe
+            toneMapped={false}
+          />
+        </mesh>
+
+        {/* 3 rotating neon gyroscopic rings */}
+        <mesh ref={ring1Ref} rotation={[0.85, 0.5, 0.2]}>
+          <torusGeometry args={[0.86, 0.018, 16, 96]} />
+          <meshStandardMaterial
+            color="#c084fc"
+            emissive={hovered || active ? '#e879f9' : '#c084fc'}
+            emissiveIntensity={hovered || active ? 2.1 : 1.5}
+            roughness={0.2}
+            metalness={0.7}
+            toneMapped={false}
+          />
+        </mesh>
+        <mesh ref={ring2Ref} rotation={[-0.65, 0.2, 0.9]}>
+          <torusGeometry args={[0.96, 0.015, 16, 96]} />
+          <meshStandardMaterial
+            color="#00e5ff"
+            emissive="#00e5ff"
+            emissiveIntensity={hovered || active ? 2.0 : 1.45}
+            roughness={0.2}
+            metalness={0.7}
+            toneMapped={false}
+          />
+        </mesh>
+        <mesh ref={ring3Ref} rotation={[0.35, -0.75, -0.55]}>
+          <torusGeometry args={[1.06, 0.013, 16, 96]} />
+          <meshStandardMaterial
+            color="#f472b6"
+            emissive="#ec4899"
+            emissiveIntensity={hovered || active ? 1.95 : 1.35}
+            roughness={0.2}
+            metalness={0.7}
+            toneMapped={false}
+          />
         </mesh>
       </Float>
       <SectionTitle3D
         label={label}
         theme="about"
-        position={[0, LABEL_Y - BRAIN_Y + 0.08, 0]}
+        position={[0, LABEL_Y - BRAIN_Y + 0.16, 0]}
         hovered={hovered}
         active={active}
-        visible={!active}
+        visible={visible && !active}
       />
     </group>
   );
@@ -542,8 +650,6 @@ interface SmartphoneProps {
   active: boolean;
   label: string;
   visible?: boolean;
-  editMode?: boolean;
-  onSelectInEditMode?: () => void;
 }
 
 export const Smartphone: React.FC<SmartphoneProps> = ({
@@ -551,8 +657,6 @@ export const Smartphone: React.FC<SmartphoneProps> = ({
   active,
   label,
   visible = true,
-  editMode = false,
-  onSelectInEditMode,
 }) => {
   const rootRef = useRef<Group>(null);
   const groupRef = useRef<Group>(null);
@@ -562,9 +666,9 @@ export const Smartphone: React.FC<SmartphoneProps> = ({
   useFrame((state) => {
     if (groupRef.current) {
       const t = state.clock.getElapsedTime();
-      groupRef.current.position.y = editMode ? 0 : Math.sin(t * 0.6) * 0.08;
+      groupRef.current.position.y = Math.sin(t * 0.6) * 0.08;
       groupRef.current.rotation.y = -0.2 + Math.sin(t * 0.3) * 0.15;
-      if (hovered && !editMode) {
+      if (hovered) {
         groupRef.current.rotation.z = Math.sin(t * 20) * 0.005;
         groupRef.current.position.x = Math.sin(t * 30) * 0.002;
       } else {
@@ -573,7 +677,7 @@ export const Smartphone: React.FC<SmartphoneProps> = ({
       }
     }
     if (rootRef.current) {
-      const targetScale = visible || editMode ? (!editMode && hovered && !active ? 1.1 : 1) : 0;
+      const targetScale = visible ? (hovered && !active ? 1.1 : 1) : 0;
       rootRef.current.scale.lerp(_phoneScaleVec.set(targetScale, targetScale, targetScale), 0.1);
     }
   });
@@ -588,11 +692,7 @@ export const Smartphone: React.FC<SmartphoneProps> = ({
       onClick={(e) => {
         e.stopPropagation();
         playClickSound();
-        if (editMode) {
-          onSelectInEditMode?.();
-        } else {
-          onClick();
-        }
+        onClick();
       }}
       onPointerOver={() => { setHover(true); playHoverSound(); }}
       onPointerOut={() => setHover(false)}
@@ -629,7 +729,7 @@ export const Smartphone: React.FC<SmartphoneProps> = ({
         position={[0, LABEL_Y - PHONE_Y, 0]}
         hovered={hovered}
         active={active}
-        visible={!active}
+        visible={visible && !active}
       />
     </group>
   );

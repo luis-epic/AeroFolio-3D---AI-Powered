@@ -145,70 +145,27 @@
       }
     </script>
 
-    <!-- Preconnect and dns-prefetch for performance -->
+    <!-- Preconnect and preload hints for fast asset & decoder startup -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-    <link rel="dns-prefetch" href="https://www.gstatic.com">
     <link rel="preload" as="image" href="./hero/hero-poster.jpg">
-    <!-- Non-render-blocking Google Fonts -->
+    <link rel="preload" as="fetch" crossorigin href="./draco/draco_decoder.wasm">
+    <link rel="preload" as="fetch" crossorigin href="./draco/draco_wasm_wrapper.js">
+    <link rel="preload" as="fetch" crossorigin href="./models/library_low_poly.glb">
+    <link rel="preload" as="fetch" crossorigin href="./models/laptop_and_mouse.glb">
+    <!-- Non-render-blocking Google Fonts: Plus Jakarta Sans (display) + DM Sans (body) + JetBrains Mono (data/code) -->
     <link
       rel="preload"
       as="style"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400&family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
       onload="this.onload=null;this.rel='stylesheet'"
     >
     <noscript>
-      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+      <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400&family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     </noscript>
-    
+
     <style>
-      body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; overflow-x: hidden; max-width: 100%; background-color: #030305; font-family: 'Inter', sans-serif;}
-      #root { width: 100%; height: 100%; overflow-x: hidden; }
-
-      /* Decorative animation is disabled when the user asks for reduced motion. */
-      @media (prefers-reduced-motion: reduce) {
-        *, *::before, *::after {
-          animation-duration: 0.01ms !important;
-          animation-iteration-count: 1 !important;
-          transition-duration: 0.01ms !important;
-          scroll-behavior: auto !important;
-        }
-      }
-      /* Custom scrollbar for overlay content */
-      ::-webkit-scrollbar { width: 4px; }
-      ::-webkit-scrollbar-track { background: transparent; }
-      ::-webkit-scrollbar-thumb { background: rgba(236,72,153,0.3); border-radius: 4px; }
-      ::-webkit-scrollbar-thumb:hover { background: rgba(236,72,153,0.6); }
-      
-      .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-      .custom-scrollbar::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); border-radius: 4px; }
-      .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(6,182,212,0.3); border-radius: 4px; }
-      .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(6,182,212,0.6); }
-
-      /* Mask gradient for smooth scroll fade */
-      .mask-gradient {
-        mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
-        -webkit-mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
-      }
-
-      /* Vignette & Scanline Global Polish */
-      .vignette {
-        position: fixed;
-        top: 0; left: 0; width: 100%; height: 100%;
-        pointer-events: none;
-        z-index: 40;
-        background: radial-gradient(circle at center, transparent 40%, rgba(0, 0, 0, 0.45) 150%);
-      }
-      .scanlines {
-        position: fixed;
-        top: 0; left: 0; width: 100%; height: 100%;
-        pointer-events: none;
-        z-index: 45;
-        opacity: 0.15;
-        background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.2) 50%, rgba(0,0,0,0.2));
-        background-size: 100% 4px;
-      }
+      html, body { margin: 0; padding: 0; width: 100%; height: 100%; background-color: #02050d; overflow: hidden; }
     </style>
     <!-- Shim process to prevent process is not defined errors in prod with Node SDKs -->
     <script>

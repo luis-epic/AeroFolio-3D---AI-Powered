@@ -55,15 +55,15 @@ export const CameraTourBar: React.FC<CameraTourBarProps> = ({
     <div
       role="region"
       aria-label={labels.tour}
-      className="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 pointer-events-auto max-w-[94vw] rounded-2xl border border-cyan-400/35 bg-[#070b14]/95 px-3 py-2 shadow-[0_12px_36px_rgba(0,0,0,0.8)] flex items-center gap-2 text-white font-mono"
+      className="fixed bottom-5 left-1/2 z-40 flex max-w-[94vw] -translate-x-1/2 items-center gap-2 rounded-xl border border-white/15 bg-[#070b14]/94 px-3 py-2 text-white shadow-[0_12px_36px_rgba(0,0,0,0.75)] pointer-events-auto"
     >
-      <div className="flex items-center gap-2 pl-1 pr-2 border-r border-white/10 min-w-0">
-        <Video className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
+      <div className="flex min-w-0 items-center gap-2.5 border-r border-white/12 pl-1 pr-3">
+        <Video className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
         <div className="min-w-0">
-          <div className="text-[11px] font-bold text-cyan-200 truncate max-w-[140px] sm:max-w-[200px]">
+          <div className="max-w-[140px] truncate font-display text-xs font-semibold text-white sm:max-w-[200px]">
             {activeStop.name}
           </div>
-          <div className="text-[10px] text-gray-400 tabular-nums">
+          <div className="font-mono text-[11px] tabular-nums text-slate-400">
             {safeIndex + 1} / {stops.length}
           </div>
         </div>
@@ -79,9 +79,9 @@ export const CameraTourBar: React.FC<CameraTourBarProps> = ({
           onMouseEnter={playHoverSound}
           aria-label={labels.prev}
           title={labels.prev}
-          className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 text-gray-200 transition-colors"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/12 bg-white/[0.04] text-slate-200 transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
-          <ChevronLeft className="w-4 h-4" />
+          <ChevronLeft aria-hidden="true" className="h-4 w-4" />
         </button>
 
         <button
@@ -93,9 +93,13 @@ export const CameraTourBar: React.FC<CameraTourBarProps> = ({
           onMouseEnter={playHoverSound}
           aria-label={playing ? labels.pause : labels.play}
           title={playing ? labels.pause : labels.play}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-black text-xs font-bold transition-colors"
+          className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-cyan-400 px-3.5 text-xs font-semibold text-slate-950 whitespace-nowrap transition-colors hover:bg-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
-          {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+          {playing ? (
+            <Pause aria-hidden="true" className="h-3.5 w-3.5" />
+          ) : (
+            <Play aria-hidden="true" className="h-3.5 w-3.5" />
+          )}
           <span className="hidden sm:inline">{playing ? labels.pause : labels.play}</span>
         </button>
 
@@ -108,9 +112,9 @@ export const CameraTourBar: React.FC<CameraTourBarProps> = ({
           onMouseEnter={playHoverSound}
           aria-label={labels.next}
           title={labels.next}
-          className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 text-gray-200 transition-colors"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/12 bg-white/[0.04] text-slate-200 transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
-          <ChevronRight className="w-4 h-4" />
+          <ChevronRight aria-hidden="true" className="h-4 w-4" />
         </button>
 
         <button
@@ -123,13 +127,13 @@ export const CameraTourBar: React.FC<CameraTourBarProps> = ({
           aria-pressed={loop}
           aria-label={labels.loop}
           title={labels.loop}
-          className={`p-1.5 rounded-lg border transition-colors ${
+          className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
             loop
-              ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
-              : 'bg-white/5 border-white/10 text-gray-400 hover:text-white'
+              ? 'border-emerald-400/45 bg-emerald-500/18 text-emerald-300'
+              : 'border-white/12 bg-white/[0.04] text-slate-400 hover:text-white'
           }`}
         >
-          <Repeat className="w-3.5 h-3.5" />
+          <Repeat aria-hidden="true" className="h-4 w-4" />
         </button>
 
         <button
@@ -141,9 +145,9 @@ export const CameraTourBar: React.FC<CameraTourBarProps> = ({
           onMouseEnter={playHoverSound}
           aria-label={labels.exit}
           title={labels.exit}
-          className="p-1.5 rounded-lg bg-white/5 hover:bg-rose-500/25 border border-white/10 hover:border-rose-400/40 text-gray-300 hover:text-rose-200 transition-colors"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/12 bg-white/[0.04] text-slate-300 transition-colors hover:border-rose-400/45 hover:bg-rose-500/20 hover:text-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
         >
-          <X className="w-4 h-4" />
+          <X aria-hidden="true" className="h-4 w-4" />
         </button>
       </div>
     </div>

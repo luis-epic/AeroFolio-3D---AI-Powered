@@ -1,44 +1,38 @@
 import React, { useCallback, useEffect, useRef, useState, Suspense } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { PerformanceMonitor, AdaptiveDpr } from '@react-three/drei';
-import { EffectComposer, Bloom, Vignette, Glitch } from '@react-three/postprocessing';
-import { Vector2 } from 'three';
+import { EffectComposer, Bloom } from '@react-three/postprocessing';
 import { Section } from '../types';
 import Experience from './Experience';
 import { glbLoadingManager, preloadAllRoomGlbs, subscribeGlbProgress } from './GlbRoomElements';
+import { releaseDracoWorkerPool } from '../utils/preDracoDecompressor';
 import type { LoadingStage } from './Loader';
+import type { CameraBridge } from '../utils/cameraTourStore';
 
-import type {
-  RoomItemId,
-  RoomItemTransform,
-  RoomLayoutState,
-  TransformGizmoMode,
-} from '../utils/roomLayoutStore';
-import type { CameraBridge, CameraStudioConfig } from '../utils/cameraTourStore';
-
-const GLITCH_DELAY = new Vector2(0, 0);
-const GLITCH_DURATION = new Vector2(0.1, 0.2);
-const GLITCH_STRENGTH = new Vector2(0.3, 0.5);
-
-interface PostProcessingRigProps {
-  activeSection: Section;
+function detectSoftwareWebGL(): boolean {
+  if (typeof document === 'undefined') return false;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param) ?? '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    return false;
+  }
 }
 
-const PostProcessingRig: React.FC<PostProcessingRigProps> = ({ activeSection }) => {
+const PostProcessingRig: React.FC<{ isSoftwareGl: boolean; lowPerf: boolean }> = ({
+  isSoftwareGl,
+  lowPerf,
+}) => {
   const screenWidth = useThree((state) => state.size.width);
   const isMobile = screenWidth < 768;
-  const [triggerGlitch, setTriggerGlitch] = useState(false);
-  const firstMountRef = useRef(true);
 
-  useEffect(() => {
-    if (firstMountRef.current) {
-      firstMountRef.current = false;
-      return;
-    }
-    setTriggerGlitch(true);
-    const timer = window.setTimeout(() => setTriggerGlitch(false), 380);
-    return () => window.clearTimeout(timer);
-  }, [activeSection]);
+  // Skip post-processing multi-pass composer on software WebGL
+  if (isSoftwareGl) return null;
 
   return (
     <EffectComposer enableNormalPass={false} multisampling={0}>
@@ -47,21 +41,8 @@ const PostProcessingRig: React.FC<PostProcessingRigProps> = ({ activeSection }) 
         luminanceThreshold={1.05}
         luminanceSmoothing={0.28}
         mipmapBlur
-        intensity={isMobile ? 0.48 : 0.8}
-        radius={0.6}
-      />
-      <Glitch
-        delay={GLITCH_DELAY}
-        duration={GLITCH_DURATION}
-        strength={GLITCH_STRENGTH}
-        mode={1}
-        active={triggerGlitch}
-        ratio={0.85}
-      />
-      <Vignette
-        eskil={false}
-        offset={0.1}
-        darkness={isMobile ? 0.05 : 0.2}
+        intensity={lowPerf ? 0.42 : isMobile ? 0.48 : 0.78}
+        radius={0.58}
       />
     </EffectComposer>
   );
@@ -137,22 +118,28 @@ const LoadCoordinator: React.FC<LoadCoordinatorProps> = ({
   }, []);
 
   useEffect(() => {
+    if (glbsDone) {
+      releaseDracoWorkerPool();
+    }
+  }, [glbsDone]);
+
+  useEffect(() => {
     if (readyFiredRef.current) return;
 
     if (!glbsDone || !experienceMounted) {
       const ratio = glbTotal > 0 ? glbLoaded / glbTotal : 0;
-      onProgressRef.current(Math.round(18 + ratio * 50), 'models');
+      onProgressRef.current(Math.round(18 + ratio * 55), 'models');
       return;
     }
 
     if (managerActive) {
-      const texPct = Math.round(70 + (Math.min(100, managerProgress) / 100) * 16);
+      const texPct = Math.round(74 + (Math.min(100, managerProgress) / 100) * 16);
       onProgressRef.current(texPct, 'textures');
       return;
     }
 
     if (!holoMediaReady) {
-      onProgressRef.current(90, 'video');
+      onProgressRef.current(92, 'video');
       return;
     }
 
@@ -183,17 +170,10 @@ interface SceneProps {
   volume: number;
   onSoundEnd: () => void;
   onVideoEnded: () => void;
-  roomLayout: RoomLayoutState;
-  layoutEditMode: boolean;
-  selectedRoomItem: RoomItemId;
-  onSelectRoomItem: (id: RoomItemId) => void;
-  gizmoMode: TransformGizmoMode;
-  snapEnabled: boolean;
-  onUpdateRoomItem: (id: RoomItemId, next: RoomItemTransform) => void;
-  cameraConfig: CameraStudioConfig;
   cameraBridgeRef: React.MutableRefObject<CameraBridge | null>;
   tourActive: boolean;
   tourPlaying: boolean;
+  tourLoop: boolean;
   tourStopIndex: number;
   onTourStopChange: (index: number) => void;
   onTourPlayingChange: (playing: boolean) => void;
@@ -202,12 +182,6 @@ interface SceneProps {
   onSceneReady: () => void;
 }
 
-/**
- * The WebGL layer, split into its own module so `App` can lazy-load it.
- *
- * Keeping the Canvas out of the entry chunk lets the DOM shell (hero copy and
- * navigation) paint before the Three.js stack is downloaded and parsed.
- */
 const Scene: React.FC<SceneProps> = ({
   activeSection,
   setActiveSection,
@@ -217,17 +191,10 @@ const Scene: React.FC<SceneProps> = ({
   volume,
   onSoundEnd,
   onVideoEnded,
-  roomLayout,
-  layoutEditMode,
-  selectedRoomItem,
-  onSelectRoomItem,
-  gizmoMode,
-  snapEnabled,
-  onUpdateRoomItem,
-  cameraConfig,
   cameraBridgeRef,
   tourActive,
   tourPlaying,
+  tourLoop,
   tourStopIndex,
   onTourStopChange,
   onTourPlayingChange,
@@ -235,12 +202,17 @@ const Scene: React.FC<SceneProps> = ({
   onLoadProgress,
   onSceneReady,
 }) => {
-  const [dpr, setDpr] = useState(() =>
-    typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 1.5) : 1.25
-  );
+  const [isSoftwareGl] = useState(detectSoftwareWebGL);
+  const [lowPerf, setLowPerf] = useState(isSoftwareGl);
+  const [contextLost, setContextLost] = useState(false);
+  const [dpr, setDpr] = useState(() => {
+    if (isSoftwareGl) return 1;
+    return typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 1.5) : 1.25;
+  });
   const [glbProgress, setGlbProgress] = useState({ loaded: 0, total: 4 });
   const [experienceMounted, setExperienceMounted] = useState(false);
   const [holoMediaReady, setHoloMediaReady] = useState(false);
+  const contextCleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     preloadAllRoomGlbs();
@@ -249,68 +221,108 @@ const Scene: React.FC<SceneProps> = ({
     });
   }, []);
 
+  useEffect(() => {
+    return () => {
+      contextCleanupRef.current?.();
+      contextCleanupRef.current = null;
+    };
+  }, []);
+
   const handleExperienceMounted = useCallback(() => setExperienceMounted(true), []);
   const handleHoloMediaReady = useCallback(() => setHoloMediaReady(true), []);
 
+  const handleCanvasCreated = useCallback(({ gl }: { gl: { domElement: HTMLCanvasElement } }) => {
+    contextCleanupRef.current?.();
+    const domEl = gl.domElement;
+
+    const onLost = (event: Event) => {
+      event.preventDefault();
+      setContextLost(true);
+    };
+    const onRestored = () => {
+      setContextLost(false);
+    };
+
+    domEl.addEventListener('webglcontextlost', onLost, false);
+    domEl.addEventListener('webglcontextrestored', onRestored, false);
+    contextCleanupRef.current = () => {
+      domEl.removeEventListener('webglcontextlost', onLost, false);
+      domEl.removeEventListener('webglcontextrestored', onRestored, false);
+    };
+  }, []);
+
   return (
-    <Canvas
-      shadows
-      camera={{ position: [0, 4, 8], fov: 45, near: 0.1, far: 200 }}
-      dpr={dpr}
-      gl={{
-        antialias: true,
-        preserveDrawingBuffer: false,
-        alpha: false,
-        powerPreference: 'high-performance',
-      }}
-    >
-      <PerformanceMonitor
-        onDecline={() => setDpr(1)}
-        onIncline={() =>
-          setDpr(typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1.5, 1.75) : 1.5)
-        }
-      />
-      <AdaptiveDpr pixelated />
-      <LoadCoordinator
-        glbsDone={glbProgress.loaded >= glbProgress.total}
-        glbLoaded={glbProgress.loaded}
-        glbTotal={glbProgress.total}
-        experienceMounted={experienceMounted}
-        holoMediaReady={holoMediaReady}
-        onLoadProgress={onLoadProgress}
-        onSceneReady={onSceneReady}
-      />
-      <Suspense fallback={null}>
-        <Experience
-          activeSection={activeSection}
-          setActiveSection={setActiveSection}
-          labels={labels}
-          videoPaused={videoPaused}
-          soundOn={soundOn}
-          volume={volume}
-          onSoundEnd={onSoundEnd}
-          onVideoEnded={onVideoEnded}
-          roomLayout={roomLayout}
-          layoutEditMode={layoutEditMode}
-          selectedRoomItem={selectedRoomItem}
-          onSelectRoomItem={onSelectRoomItem}
-          gizmoMode={gizmoMode}
-          snapEnabled={snapEnabled}
-          onUpdateRoomItem={onUpdateRoomItem}
-          cameraConfig={cameraConfig}
-          cameraBridgeRef={cameraBridgeRef}
-          tourActive={tourActive}
-          tourPlaying={tourPlaying}
-          tourStopIndex={tourStopIndex}
-          onTourStopChange={onTourStopChange}
-          onTourPlayingChange={onTourPlayingChange}
-          appReady={appReady}
-          onMounted={handleExperienceMounted}
-          onHoloMediaReady={handleHoloMediaReady}
+    <div className="relative h-full w-full">
+      <Canvas
+        camera={{ position: [0, 4, 8], fov: 45, near: 0.1, far: 200 }}
+        dpr={dpr}
+        onCreated={handleCanvasCreated}
+        gl={{
+          antialias: !isSoftwareGl,
+          preserveDrawingBuffer: false,
+          alpha: false,
+          powerPreference: 'high-performance',
+        }}
+      >
+        <PerformanceMonitor
+          onDecline={() => {
+            setDpr(1);
+            setLowPerf(true);
+          }}
+          onIncline={() => {
+            if (!isSoftwareGl) {
+              setDpr(typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1.5, 1.75) : 1.5);
+              setLowPerf(false);
+            }
+          }}
         />
-        <PostProcessingRig activeSection={activeSection} />
-      </Suspense>
-    </Canvas>
+        <AdaptiveDpr pixelated />
+        <LoadCoordinator
+          glbsDone={glbProgress.loaded >= glbProgress.total}
+          glbLoaded={glbProgress.loaded}
+          glbTotal={glbProgress.total}
+          experienceMounted={experienceMounted}
+          holoMediaReady={holoMediaReady}
+          onLoadProgress={onLoadProgress}
+          onSceneReady={onSceneReady}
+        />
+        <Suspense fallback={null}>
+          <Experience
+            activeSection={activeSection}
+            setActiveSection={setActiveSection}
+            labels={labels}
+            videoPaused={videoPaused}
+            soundOn={soundOn}
+            volume={volume}
+            onSoundEnd={onSoundEnd}
+            onVideoEnded={onVideoEnded}
+            cameraBridgeRef={cameraBridgeRef}
+            tourActive={tourActive}
+            tourPlaying={tourPlaying}
+            tourLoop={tourLoop}
+            tourStopIndex={tourStopIndex}
+            onTourStopChange={onTourStopChange}
+            onTourPlayingChange={onTourPlayingChange}
+            appReady={appReady}
+            lowPerf={lowPerf}
+            onMounted={handleExperienceMounted}
+            onHoloMediaReady={handleHoloMediaReady}
+          />
+          <PostProcessingRig isSoftwareGl={isSoftwareGl} lowPerf={lowPerf} />
+        </Suspense>
+      </Canvas>
+
+      {contextLost && (
+        <div
+          role="alert"
+          className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#02050d]/90 px-6 text-center"
+        >
+          <div className="max-w-sm rounded-xl border border-white/12 bg-[#070b14] px-5 py-4 text-sm text-slate-200">
+            WebGL graphics context interrupted. Restoring 3D studio...
+          </div>
+        </div>
+      )}
+    </div>
   );
 };
 

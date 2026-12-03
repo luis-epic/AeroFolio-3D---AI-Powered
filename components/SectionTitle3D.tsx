@@ -3,42 +3,51 @@ import { Billboard, Text } from '@react-three/drei';
 
 export type SectionTitleTheme = 'projects' | 'about' | 'contact' | 'library';
 
-interface ThemePalette {
+interface CorporateThemePalette {
   textColor: string;
   accentColor: string;
   badgeBg: string;
+  neonTextRgb: [number, number, number];
   glowRgb: [number, number, number];
   activeGlowRgb: [number, number, number];
 }
 
-const SECTION_THEMES: Record<SectionTitleTheme, ThemePalette> = {
+// Standardized corporate cyber color palette:
+// - Primary Corporate Cyan (#00E5FF) for Projects & Digital Archive
+// - Executive Violet-Magenta (#C084FC / #E879F9) for AI Assistant / About
+// - Emerald Signal (#10B981) for Direct Contact
+const SECTION_THEMES: Record<SectionTitleTheme, CorporateThemePalette> = {
   projects: {
-    textColor: '#e0f2fe',
-    accentColor: '#38bdf8',
-    badgeBg: '#040c18',
-    glowRgb: [0.35, 1.35, 1.95],
-    activeGlowRgb: [0.55, 1.8, 2.45],
+    textColor: '#E0F7FF',
+    accentColor: '#00E5FF',
+    badgeBg: '#06101F',
+    neonTextRgb: [0.95, 1.25, 1.4],
+    glowRgb: [0.15, 1.35, 1.85],
+    activeGlowRgb: [0.35, 1.85, 2.4],
   },
   about: {
-    textColor: '#fce7f3',
-    accentColor: '#f472b6',
-    badgeBg: '#120618',
-    glowRgb: [1.85, 0.45, 1.25],
-    activeGlowRgb: [2.35, 0.65, 1.6],
+    textColor: '#F5E8FF',
+    accentColor: '#C084FC',
+    badgeBg: '#0F081D',
+    neonTextRgb: [1.22, 0.95, 1.4],
+    glowRgb: [1.25, 0.45, 1.85],
+    activeGlowRgb: [1.65, 0.65, 2.35],
   },
   contact: {
-    textColor: '#d1fae5',
-    accentColor: '#34d399',
-    badgeBg: '#03130f',
-    glowRgb: [0.3, 1.7, 1.1],
-    activeGlowRgb: [0.45, 2.2, 1.45],
+    textColor: '#D8FFF0',
+    accentColor: '#10B981',
+    badgeBg: '#041410',
+    neonTextRgb: [0.9, 1.35, 1.12],
+    glowRgb: [0.15, 1.55, 1.05],
+    activeGlowRgb: [0.3, 2.05, 1.4],
   },
   library: {
-    textColor: '#e0e7ff',
-    accentColor: '#22d3ee',
-    badgeBg: '#050a18',
-    glowRgb: [0.25, 1.5, 1.9],
-    activeGlowRgb: [0.45, 1.95, 2.4],
+    textColor: '#E0EEFF',
+    accentColor: '#38BDF8',
+    badgeBg: '#06101F',
+    neonTextRgb: [0.95, 1.2, 1.4],
+    glowRgb: [0.22, 1.25, 1.85],
+    activeGlowRgb: [0.4, 1.7, 2.35],
   },
 };
 
@@ -67,10 +76,10 @@ export const SectionTitle3D: React.FC<SectionTitle3DProps> = ({
   const { plateWidth, plateHeight, hasCjk } = useMemo(() => {
     const cjk = /[\u3000-\u9fff]/.test(label);
     const charStep = cjk ? 0.165 : 0.104;
-    const width = Math.max(1.38, Math.min(2.85, label.length * charStep + 0.54));
+    const width = Math.max(1.38, Math.min(2.85, label.length * charStep + 0.56));
     return {
       plateWidth: width,
-      plateHeight: 0.38,
+      plateHeight: 0.39,
       hasCjk: cjk,
     };
   }, [label]);
@@ -88,47 +97,47 @@ export const SectionTitle3D: React.FC<SectionTitle3DProps> = ({
     <group position={position} scale={activeScale}>
       <Billboard follow={true} lockX={false} lockY={false} lockZ={false}>
         <group>
-          {/* Outer subtle cyber glow border */}
+          {/* Soft neon-glow border aura */}
           <mesh position={[0, 0, -0.016]}>
-            <planeGeometry args={[plateWidth + 0.03, plateHeight + 0.03]} />
+            <planeGeometry args={[plateWidth + 0.036, plateHeight + 0.036]} />
             <meshBasicMaterial
               color={palette.accentColor}
               transparent
-              opacity={emphasized ? 0.36 : 0.18}
+              opacity={emphasized ? 0.42 : 0.22}
               depthWrite={false}
               toneMapped={false}
             />
           </mesh>
 
-          {/* Dark obsidian glass plate */}
+          {/* Deep corporate slate glass plate */}
           <mesh position={[0, 0, -0.01]}>
             <planeGeometry args={[plateWidth, plateHeight]} />
             <meshBasicMaterial
               color={palette.badgeBg}
               transparent
-              opacity={emphasized ? 0.92 : 0.84}
+              opacity={emphasized ? 0.94 : 0.86}
               depthWrite={false}
             />
           </mesh>
 
-          {/* Top thin accent hairline */}
+          {/* Top accent hairline */}
           <mesh position={[0, halfH - 0.008, 0.002]}>
             <planeGeometry args={[plateWidth * 0.9, 0.012]} />
             <meshBasicMaterial
               color={palette.accentColor}
               transparent
-              opacity={emphasized ? 0.85 : 0.45}
+              opacity={emphasized ? 0.9 : 0.5}
               toneMapped={false}
             />
           </mesh>
 
-          {/* Bottom luminous HDR accent underline */}
+          {/* Bottom luminous HDR neon underline */}
           <mesh position={[0, -halfH + 0.01, 0.004]}>
             <planeGeometry args={[plateWidth, 0.026]} />
             <meshBasicMaterial color={barGlow} toneMapped={false} />
           </mesh>
 
-          {/* Left & Right architectural corner brackets */}
+          {/* Architectural corner brackets */}
           <mesh position={[-halfW + bracketThick / 2, halfH - bracketLen / 2, 0.005]}>
             <planeGeometry args={[bracketThick, bracketLen]} />
             <meshBasicMaterial color={barGlow} toneMapped={false} />
@@ -146,20 +155,40 @@ export const SectionTitle3D: React.FC<SectionTitle3DProps> = ({
             <meshBasicMaterial color={barGlow} toneMapped={false} />
           </mesh>
 
-          {/* Crisp high-contrast SDF typography */}
+          {/* Outer neon-glow halo behind primary text */}
           <Text
-            position={[0, 0.012, 0.012]}
+            position={[0, 0.012, 0.008]}
             fontSize={0.148}
             fontWeight={700}
             letterSpacing={hasCjk ? 0.08 : 0.13}
             sdfGlyphSize={128}
-            color={emphasized ? '#ffffff' : palette.textColor}
-            strokeWidth={0.0045}
+            color={palette.accentColor}
+            fillOpacity={emphasized ? 0.55 : 0.32}
+            outlineWidth={0.028}
+            outlineColor={palette.accentColor}
+            outlineBlur={0.024}
+            outlineOpacity={emphasized ? 0.85 : 0.52}
+            anchorX="center"
+            anchorY="middle"
+            maxWidth={plateWidth - 0.16}
+          >
+            {label}
+          </Text>
+
+          {/* Crisp foreground HDR neon typography */}
+          <Text
+            position={[0, 0.012, 0.014]}
+            fontSize={0.148}
+            fontWeight={700}
+            letterSpacing={hasCjk ? 0.08 : 0.13}
+            sdfGlyphSize={128}
+            color={emphasized ? palette.neonTextRgb : palette.textColor}
+            strokeWidth={0.004}
             strokeColor={palette.accentColor}
-            strokeOpacity={emphasized ? 0.92 : 0.55}
-            outlineWidth={0.014}
+            strokeOpacity={emphasized ? 0.95 : 0.65}
+            outlineWidth={0.012}
             outlineColor="#020617"
-            outlineBlur={0.006}
+            outlineBlur={0.004}
             anchorX="center"
             anchorY="middle"
             maxWidth={plateWidth - 0.16}

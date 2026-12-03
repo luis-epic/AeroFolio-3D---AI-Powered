@@ -1,5 +1,5 @@
 import React from 'react';
-import { GitHubProfile, GitHubFailureReason } from '../../services/githubService';
+import { GitHubFailureReason, GitHubProfile } from '../../services/githubService';
 
 interface StatsWidgetProps {
   data: GitHubProfile | null;
@@ -15,19 +15,25 @@ interface StatsWidgetProps {
 const StatsWidget: React.FC<StatsWidgetProps> = ({ data, error, labels }) => {
   if (data) {
     return (
-      <div className="mb-6 w-full max-w-sm rounded border border-emerald-500/20 bg-emerald-900/10 px-3 py-2.5">
-        <div className="grid grid-cols-3 gap-2 text-center text-[9px] font-mono">
-          <div>
-            <div className="text-emerald-400 font-bold">{data.public_repos}</div>
-            <div className="text-emerald-300/60">repos</div>
+      <div className="mb-8 w-full max-w-md rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+        <div className="grid grid-cols-3 divide-x divide-white/10 text-center">
+          <div className="px-2">
+            <div className="font-mono text-lg font-bold tabular-nums text-white">
+              {data.public_repos}
+            </div>
+            <div className="text-xs text-slate-400">Repos</div>
           </div>
-          <div>
-            <div className="text-emerald-400 font-bold">{data.followers}</div>
-            <div className="text-emerald-300/60">followers</div>
+          <div className="px-2">
+            <div className="font-mono text-lg font-bold tabular-nums text-white">
+              {data.followers}
+            </div>
+            <div className="text-xs text-slate-400">Followers</div>
           </div>
-          <div>
-            <div className="text-emerald-400 font-bold">{data.following}</div>
-            <div className="text-emerald-300/60">following</div>
+          <div className="px-2">
+            <div className="font-mono text-lg font-bold tabular-nums text-white">
+              {data.following}
+            </div>
+            <div className="text-xs text-slate-400">Following</div>
           </div>
         </div>
       </div>
@@ -36,17 +42,15 @@ const StatsWidget: React.FC<StatsWidgetProps> = ({ data, error, labels }) => {
 
   if (error) {
     return (
-      <div className="relative mb-6 w-full max-w-md rounded-xl border border-emerald-400/30 bg-white/[0.04] px-4 py-3 text-center">
-        <p className="text-xs leading-relaxed text-emerald-200 font-mono">
-          {error === 'rate-limited'
-            ? labels.rateLimited
-            : labels.unavailable}
+      <div className="mb-8 w-full max-w-md rounded-xl border border-white/12 bg-white/[0.03] px-4 py-3 text-center">
+        <p className="text-xs leading-relaxed text-slate-300">
+          {error === 'rate-limited' ? labels.rateLimited : labels.unavailable}
         </p>
         <a
           href="https://github.com/luis-epic"
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-1 inline-block text-xs font-mono text-emerald-400 underline decoration-dotted hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+          className="mt-1 inline-block text-xs font-medium text-emerald-300 underline underline-offset-2 hover:text-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded"
         >
           {labels.viewOnGitHub}
         </a>
@@ -55,7 +59,7 @@ const StatsWidget: React.FC<StatsWidgetProps> = ({ data, error, labels }) => {
   }
 
   return (
-    <div className="relative mb-6 h-12 w-full max-w-md bg-white/[0.04] animate-pulse rounded-xl border border-emerald-400/30 flex items-center justify-center font-mono text-xs text-emerald-200">
+    <div className="mb-8 flex h-12 w-full max-w-md items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-xs text-slate-400">
       {labels.fetching}
     </div>
   );

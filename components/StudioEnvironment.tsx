@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   AdditiveBlending,
   BackSide,
@@ -50,6 +50,12 @@ const createSkyGradientTexture = (): CanvasTexture => {
  */
 const StudioEnvironment: React.FC = () => {
   const skyTexture = useMemo(createSkyGradientTexture, []);
+
+  useEffect(() => {
+    return () => {
+      skyTexture.dispose();
+    };
+  }, [skyTexture]);
 
   return (
     <group>

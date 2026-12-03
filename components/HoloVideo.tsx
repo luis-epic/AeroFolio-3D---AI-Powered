@@ -33,10 +33,7 @@ interface HoloVideoProps {
   onEnded: () => void;
   /** Hide procedural projector base when replaced by GLB hologram projector */
   hideBase?: boolean;
-  /** Layout editor mode: clicking selects the hologram video */
-  editMode?: boolean;
-  onSelectInEditMode?: () => void;
-  /** Fires once poster/still texture and video buffer are ready to render/play */
+  /** Fires once poster/still texture is ready so the scene reveals without waiting on full MP4 */
   onMediaReady?: () => void;
 }
 
@@ -166,7 +163,7 @@ const loadImageTexture = (url: string, onSettled?: () => void): Texture => {
   texture.minFilter = LinearFilter;
   texture.magFilter = LinearFilter;
   texture.generateMipmaps = false;
-  texture.anisotropy = 16;
+  texture.anisotropy = 4;
   return texture;
 };
 
@@ -177,8 +174,6 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
   onSoundEnd,
   onEnded,
   hideBase = false,
-  editMode = false,
-  onSelectInEditMode,
   onMediaReady,
 }) => {
   const ringRef = useRef<Mesh>(null);
@@ -195,7 +190,6 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
   const onMediaReadyRef = useRef(onMediaReady);
   onMediaReadyRef.current = onMediaReady;
   const [imageReady, setImageReady] = useState(false);
-  const [videoReady, setVideoReady] = useState(() => showStill);
   const readyNotifiedRef = useRef(false);
 
   // Shown until the first video frame decodes, and permanently for visitors who
@@ -233,12 +227,8 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
   );
 
   useEffect(() => {
-    if (showStill) {
-      setVideoReady(true);
-      return;
-    }
+    if (showStill) return;
 
-    setVideoReady(false);
     const useMobileClip = typeof window !== 'undefined' && window.innerWidth < 768;
     const clipKind: 'mobile' | 'full' = useMobileClip ? 'mobile' : 'full';
     const claimed = claimPreloadedHeroVideo(clipKind);
@@ -267,25 +257,17 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
       texture.minFilter = LinearFilter;
       texture.magFilter = LinearFilter;
       texture.generateMipmaps = false;
-      texture.anisotropy = 16; // Maximum anisotropic filtering for razor-sharp rendering
+      texture.anisotropy = 4;
       setVideoTexture(texture);
     };
     const markReady = () => {
       if (settled) return;
       settled = true;
       createTextureIfNeeded();
-      setVideoReady(true);
-    };
-    const markError = () => {
-      if (settled) return;
-      settled = true;
-      setVideoReady(true);
     };
 
     element.addEventListener('loadeddata', markReady, { once: true });
     element.addEventListener('canplay', markReady, { once: true });
-    element.addEventListener('error', markError, { once: true });
-    const safetyTimer = window.setTimeout(markReady, 8000);
 
     if (!claimed) {
       element.load();
@@ -298,11 +280,9 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
     const detach = attachHeroVideo(element);
 
     return () => {
-      window.clearTimeout(safetyTimer);
       detach();
       element.removeEventListener('loadeddata', markReady);
       element.removeEventListener('canplay', markReady);
-      element.removeEventListener('error', markError);
       element.pause();
       element.removeAttribute('src');
       element.load();
@@ -313,11 +293,11 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
   }, [showStill]);
 
   useEffect(() => {
-    if (imageReady && videoReady && !readyNotifiedRef.current) {
+    if (imageReady && !readyNotifiedRef.current) {
       readyNotifiedRef.current = true;
       onMediaReadyRef.current?.();
     }
-  }, [imageReady, videoReady]);
+  }, [imageReady]);
 
   // The restart with sound happens in the click (see utils/heroPlayer).
   useEffect(() => {
@@ -383,13 +363,7 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
   const map = videoTexture ?? imageTexture;
 
   return (
-    <group
-      onClick={(e) => {
-        if (!editMode) return;
-        e.stopPropagation();
-        onSelectInEditMode?.();
-      }}
-    >
+    <group>
       {!hideBase && (
         <>
           {/* Floating emitter */}

@@ -1,17 +1,10 @@
 import { HERO_MEDIA } from '../constants';
 
-const DRACO_BASE = 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/';
+const DRACO_BASE = './draco/';
 
-export const ROOM_GLB_URLS = [
-  './models/library_low_poly.glb',
-  './models/hologram_projector_with_hologram.glb',
-  './models/laptop_and_mouse.glb',
-  './models/iphone_15_pro_max_made_in_blender.glb',
-] as const;
-
-const bufferPromises = new Map<string, Promise<ArrayBuffer | null>>();
 let dracoWarmed = false;
 let heroVideoPreloadStarted = false;
+let heroVideoDeferredTimer: number | null = null;
 let preloadedVideo: HTMLVideoElement | null = null;
 let preloadedVideoClaimed = false;
 let preloadedClipKind: 'mobile' | 'full' | null = null;
@@ -19,52 +12,28 @@ let preloadedVideoReady = false;
 const videoReadyListeners = new Set<() => void>();
 
 /**
- * Starts fetching a GLB file as an ArrayBuffer immediately (without waiting for
- * Three.js / GLTFLoader JS chunks to download and parse).
- */
-export function prefetchGlbBuffer(url: string): Promise<ArrayBuffer | null> {
-  const existing = bufferPromises.get(url);
-  if (existing) return existing;
-
-  if (typeof window === 'undefined' || typeof fetch === 'undefined') {
-    const empty = Promise.resolve(null);
-    bufferPromises.set(url, empty);
-    return empty;
-  }
-
-  const p = fetch(url, { credentials: 'same-origin' })
-    .then((res) => {
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.arrayBuffer();
-    })
-    .catch(() => null);
-
-  bufferPromises.set(url, p);
-  return p;
-}
-
-export function getPreloadedGlbBuffer(fileName: string): Promise<ArrayBuffer | null> {
-  return prefetchGlbBuffer(`./models/${fileName}`);
-}
-
-/**
- * Warms the browser cache for the Draco WASM decoder + wrapper script so
- * DRACOLoader initializes instantly as soon as Scene mounts.
+ * Warms the browser cache for the local self-hosted Draco WASM decoder + wrapper
+ * so the pre-draco-decompressor initializes immediately as soon as Scene mounts.
  */
 export function prefetchDracoDecoder(): void {
   if (dracoWarmed || typeof window === 'undefined' || typeof fetch === 'undefined') return;
   dracoWarmed = true;
-  void fetch(`${DRACO_BASE}draco_wasm_wrapper.js`, { mode: 'cors' }).catch(() => undefined);
-  void fetch(`${DRACO_BASE}draco_decoder.wasm`, { mode: 'cors' }).catch(() => undefined);
+  void fetch(`${DRACO_BASE}draco_wasm_wrapper.js`, { credentials: 'same-origin' }).catch(() => undefined);
+  void fetch(`${DRACO_BASE}draco_decoder.wasm`, { credentials: 'same-origin' }).catch(() => undefined);
 }
 
 /**
- * Starts buffering the hero video immediately on boot in parallel with JS & GLBs
- * instead of waiting for 3D Suspense to finish before touching the video network request.
+ * Starts buffering the hero video. In 3D mode this is deferred briefly so the
+ * 5.4 MB MP4 does not compete for bandwidth with JS bundles, Draco WASM, and GLBs.
  */
 export function prefetchHeroVideo(): void {
   if (heroVideoPreloadStarted || typeof document === 'undefined') return;
   heroVideoPreloadStarted = true;
+
+  if (heroVideoDeferredTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(heroVideoDeferredTimer);
+    heroVideoDeferredTimer = null;
+  }
 
   const prefersReduced =
     typeof window !== 'undefined' &&
@@ -120,13 +89,20 @@ export function claimPreloadedHeroVideo(expectedKind: 'mobile' | 'full'): {
 }
 
 /**
- * Launches all 3D + media network fetches in parallel at app boot (t = 0).
+ * Prioritizes critical 3D decoder assets at boot and defers the 5.4 MB hero video
+ * until initial GLB/JS requests are underway, avoiding bandwidth contention.
  */
 export function startEarlyAssetPreload(liteMode: boolean): void {
-  prefetchHeroVideo();
-  if (liteMode) return;
+  if (liteMode) {
+    prefetchHeroVideo();
+    return;
+  }
   prefetchDracoDecoder();
-  for (const url of ROOM_GLB_URLS) {
-    void prefetchGlbBuffer(url);
+
+  if (typeof window !== 'undefined' && !heroVideoPreloadStarted && heroVideoDeferredTimer === null) {
+    heroVideoDeferredTimer = window.setTimeout(() => {
+      heroVideoDeferredTimer = null;
+      prefetchHeroVideo();
+    }, 1200);
   }
 }

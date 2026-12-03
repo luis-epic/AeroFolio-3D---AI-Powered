@@ -1,4 +1,3 @@
-
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { HERO_MEDIA } from './constants';
 import {
@@ -17,38 +16,16 @@ import HeroVideo from './components/HeroVideo';
 import ErrorBoundary from './components/ErrorBoundary';
 import GlobalLoader, { type LoadingStage } from './components/Loader';
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
-import {
-  clearRoomLayout,
-  cloneDefaultRoomLayout,
-  DEFAULT_ROOM_LAYOUT,
-  loadRoomLayout,
-  saveRoomLayout,
-  type RoomItemId,
-  type RoomItemTransform,
-  type RoomLayoutState,
-  type TransformGizmoMode,
-} from './utils/roomLayoutStore';
-import {
-  clearCameraStudioConfig,
-  cloneDefaultCameraStudioConfig,
-  loadCameraStudioConfig,
-  saveCameraStudioConfig,
-  type CameraBridge,
-  type CameraStudioConfig,
-} from './utils/cameraTourStore';
+import { DEFAULT_TOUR_STOPS, type CameraBridge } from './utils/cameraTourStore';
 
-// The 3D layer is code-split: the Three.js stack is large, and deferring it lets
-// the hero copy and navigation paint immediately instead of waiting on WebGL.
+// Code-split the WebGL layer so Hero copy and Navigation paint immediately.
 const Scene = lazy(() => import('./components/Scene'));
 
-// Skipped on small screens (the audible clip is far heavier and phones refuse
-// audible autoplay anyway) and for visitors who asked for reduced motion.
 const canAutoStartSound = (): boolean =>
   HERO_MEDIA.hasAudio &&
   typeof window !== 'undefined' &&
   !window.matchMedia('(max-width: 767px), (prefers-reduced-motion: reduce)').matches;
 
-// The quick view skips WebGL entirely. It lives in the URL so it can be linked.
 const LITE_PARAM = 'view';
 const readLiteMode = (): boolean =>
   typeof window !== 'undefined' && new URLSearchParams(window.location.search).get(LITE_PARAM) === 'lite';
@@ -61,16 +38,16 @@ const AppContent: React.FC = () => {
   const [activeSection, setActiveSection] = useState<Section>('home');
   const activeSectionRef = useRef(activeSection);
   activeSectionRef.current = activeSection;
-  // Sound is on from the start. Browsers that refuse audible autoplay fall back
-  // to the muted loop, and the first interaction below starts it instead.
+
   const [soundOn, setSoundOn] = useState(canAutoStartSound);
   const soundOnRef = useRef(soundOn);
   soundOnRef.current = soundOn;
+
   const [heroVolume, setHeroVolumeState] = useState<number>(() => getHeroVolume());
-  // The presentation plays once and then rests on its last frame.
   const [heroEnded, setHeroEnded] = useState(false);
   const heroEndedRef = useRef(heroEnded);
   heroEndedRef.current = heroEnded;
+
   const [liteMode, setLiteMode] = useState(readLiteMode);
   const liteModeRef = useRef(liteMode);
   liteModeRef.current = liteMode;
@@ -78,17 +55,10 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     startEarlyAssetPreload(liteMode);
   }, [liteMode]);
-  const [roomLayout, setRoomLayout] = useState<RoomLayoutState>(() => loadRoomLayout());
-  const [layoutEditMode, setLayoutEditMode] = useState(false);
-  const layoutEditModeRef = useRef(layoutEditMode);
-  layoutEditModeRef.current = layoutEditMode;
-  const [selectedRoomItem, setSelectedRoomItem] = useState<RoomItemId>('laptop');
-  const [gizmoMode, setGizmoMode] = useState<TransformGizmoMode>('translate');
-  const [snapEnabled, setSnapEnabled] = useState(false);
 
-  const [cameraConfig, setCameraConfig] = useState<CameraStudioConfig>(() => loadCameraStudioConfig());
   const [tourActive, setTourActive] = useState(false);
   const [tourPlaying, setTourPlaying] = useState(false);
+  const [tourLoop, setTourLoop] = useState(true);
   const [tourStopIndex, setTourStopIndex] = useState(0);
   const cameraBridgeRef = useRef<CameraBridge | null>(null);
 
@@ -102,53 +72,11 @@ const AppContent: React.FC = () => {
 
   const { t } = useLanguage();
 
-  const handleUpdateRoomItem = useCallback((id: RoomItemId, next: RoomItemTransform) => {
-    setRoomLayout((prev) => {
-      const updated: RoomLayoutState = { ...prev, [id]: next };
-      saveRoomLayout(updated);
-      return updated;
-    });
-  }, []);
-
-  const handleResetRoomItem = useCallback((id: RoomItemId) => {
-    setRoomLayout((prev) => {
-      const def = DEFAULT_ROOM_LAYOUT[id];
-      const updated: RoomLayoutState = {
-        ...prev,
-        [id]: {
-          position: [...def.position],
-          rotation: [...def.rotation],
-          scale: def.scale,
-        },
-      };
-      saveRoomLayout(updated);
-      return updated;
-    });
-  }, []);
-
-  const handleResetAllRoom = useCallback(() => {
-    clearRoomLayout();
-    setRoomLayout(cloneDefaultRoomLayout());
-  }, []);
-
-  const handleChangeCameraConfig = useCallback((next: CameraStudioConfig) => {
-    saveCameraStudioConfig(next);
-    setCameraConfig(next);
-  }, []);
-
-  const handleResetCameraConfig = useCallback(() => {
-    clearCameraStudioConfig();
-    setCameraConfig(cloneDefaultCameraStudioConfig());
-    setTourStopIndex(0);
-    setTourPlaying(false);
-  }, []);
-
   const handleToggleTourActive = useCallback(() => {
     setTourActive((prev) => {
       const next = !prev;
       if (next) {
         setActiveSection('home');
-        setLayoutEditMode(false);
         setTourStopIndex(0);
         setTourPlaying(true);
       } else {
@@ -167,49 +95,40 @@ const AppContent: React.FC = () => {
     setTourPlaying((p) => !p);
   }, []);
 
+  const handleToggleTourLoop = useCallback(() => {
+    setTourLoop((l) => !l);
+  }, []);
+
   const handleSelectTourStop = useCallback(
     (idx: number) => {
-      const count = cameraConfig.tourStops.length;
+      const count = DEFAULT_TOUR_STOPS.length;
       if (count === 0) return;
       const safe = ((idx % count) + count) % count;
       setTourStopIndex(safe);
-      if (!tourPlaying && !layoutEditMode) {
-        const stop = cameraConfig.tourStops[safe];
+      if (!tourPlaying) {
+        const stop = DEFAULT_TOUR_STOPS[safe];
         if (stop) cameraBridgeRef.current?.flyToPose(stop, true);
       }
     },
-    [cameraConfig.tourStops, tourPlaying, layoutEditMode]
+    [tourPlaying]
   );
 
   useEffect(() => {
-    if (!layoutEditMode && !tourActive) return;
+    if (!tourActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
-      const key = e.key.toLowerCase();
-      if (layoutEditMode) {
-        if (key === 'g') setGizmoMode('translate');
-        else if (key === 'r') setGizmoMode('rotate');
-        else if (key === 's') setGizmoMode('scale');
-        else if (e.key === 'Escape') {
-          setLayoutEditMode(false);
-          setTourPlaying(false);
-        }
-      } else if (tourActive) {
-        if (e.key === 'Escape') {
-          setTourActive(false);
-          setTourPlaying(false);
-        } else if (e.key === ' ') {
-          e.preventDefault();
-          setTourPlaying((p) => !p);
-        }
+      if (e.key === 'Escape') {
+        setTourActive(false);
+        setTourPlaying(false);
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        setTourPlaying((p) => !p);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [layoutEditMode, tourActive]);
-
-  // Background ambient drone disabled per user preference
+  }, [tourActive]);
 
   const startSound = useCallback(() => {
     setTourActive(false);
@@ -233,7 +152,6 @@ const AppContent: React.FC = () => {
         disarm();
         return;
       }
-      // Wait until global load completes and the video element is attached before disarming
       if (!appReadyRef.current || !hasHeroVideo()) return;
       disarm();
       if ((!soundOnRef.current || !isHeroAudioAudible()) && !heroEndedRef.current) {
@@ -280,7 +198,7 @@ const AppContent: React.FC = () => {
   const handleVideoEnded = useCallback(() => {
     setHeroEnded(true);
     setSoundOn(false);
-    if (!liteModeRef.current && activeSectionRef.current === 'home' && !layoutEditModeRef.current) {
+    if (!liteModeRef.current && activeSectionRef.current === 'home') {
       setTourStopIndex(0);
       setTourActive(true);
       setTourPlaying(true);
@@ -309,9 +227,9 @@ const AppContent: React.FC = () => {
       window.history.replaceState(null, '', url);
       return next;
     });
-    // The other view mounts a fresh video element, which starts from the top.
     setHeroEnded(false);
   }, []);
+
   const videoPaused = activeSection !== 'home' || !appReady;
   const heroVideo = (
     <HeroVideo
@@ -325,7 +243,7 @@ const AppContent: React.FC = () => {
   );
 
   return (
-    <div className="relative w-full h-screen bg-[#050505]">
+    <div className="relative w-full h-screen bg-[#02050d]">
       <GlobalLoader
         ready={appReady}
         progress={loadState.progress}
@@ -333,13 +251,12 @@ const AppContent: React.FC = () => {
         liteMode={liteMode}
       />
 
-      {/* Global Visual Polish Elements */}
-      <div className="vignette pointer-events-none"></div>
-      <div className="scanlines pointer-events-none"></div>
+      {/* Subtle cinema vignette frame */}
+      <div className="vignette pointer-events-none" />
 
-      <Overlay 
-        activeSection={activeSection} 
-        onClose={handleCloseOverlay} 
+      <Overlay
+        activeSection={activeSection}
+        onClose={handleCloseOverlay}
         setActiveSection={(sec) => {
           setTourActive(false);
           setTourPlaying(false);
@@ -352,39 +269,14 @@ const AppContent: React.FC = () => {
         heroEnded={heroEnded}
         liteMode={liteMode}
         onToggleLiteMode={toggleLiteMode}
-        roomLayout={roomLayout}
-        layoutEditMode={layoutEditMode}
-        onToggleLayoutEditMode={() => {
-          setLayoutEditMode((v) => {
-            const next = !v;
-            if (next) {
-              setActiveSection('home');
-              setTourActive(false);
-            } else {
-              setTourPlaying(false);
-            }
-            return next;
-          });
-        }}
-        selectedRoomItem={selectedRoomItem}
-        onSelectRoomItem={setSelectedRoomItem}
-        gizmoMode={gizmoMode}
-        onChangeGizmoMode={setGizmoMode}
-        snapEnabled={snapEnabled}
-        onToggleSnap={() => setSnapEnabled((s) => !s)}
-        onUpdateRoomItem={handleUpdateRoomItem}
-        onResetRoomItem={handleResetRoomItem}
-        onResetAllRoom={handleResetAllRoom}
-        cameraConfig={cameraConfig}
-        cameraBridgeRef={cameraBridgeRef}
         tourActive={tourActive}
         tourPlaying={tourPlaying}
+        tourLoop={tourLoop}
         tourStopIndex={tourStopIndex}
         onToggleTourActive={handleToggleTourActive}
         onToggleTourPlay={handleToggleTourPlay}
+        onToggleTourLoop={handleToggleTourLoop}
         onSelectTourStop={handleSelectTourStop}
-        onChangeCameraConfig={handleChangeCameraConfig}
-        onResetCameraConfig={handleResetCameraConfig}
         onExitTour={handleExitTour}
       />
 
@@ -392,9 +284,19 @@ const AppContent: React.FC = () => {
         {liteMode ? (
           heroVideo
         ) : (
-          // If WebGL fails, the plain video keeps the hero usable.
           <ErrorBoundary fallback={heroVideo}>
-            <Suspense fallback={null}>
+            <Suspense
+              fallback={
+                <div
+                  aria-hidden="true"
+                  className="h-full w-full"
+                  style={{
+                    backgroundImage:
+                      'radial-gradient(circle at 68% 42%, rgba(0, 229, 255, 0.14), transparent 48%), linear-gradient(180deg, #02050d 0%, #071124 100%)',
+                  }}
+                />
+              }
+            >
               <Scene
                 activeSection={activeSection}
                 setActiveSection={(sec) => {
@@ -408,17 +310,10 @@ const AppContent: React.FC = () => {
                 volume={heroVolume}
                 onSoundEnd={stopSound}
                 onVideoEnded={handleVideoEnded}
-                roomLayout={roomLayout}
-                layoutEditMode={layoutEditMode}
-                selectedRoomItem={selectedRoomItem}
-                onSelectRoomItem={setSelectedRoomItem}
-                gizmoMode={gizmoMode}
-                snapEnabled={snapEnabled}
-                onUpdateRoomItem={handleUpdateRoomItem}
-                cameraConfig={cameraConfig}
                 cameraBridgeRef={cameraBridgeRef}
-                tourActive={tourActive || (layoutEditMode && tourPlaying)}
+                tourActive={tourActive}
                 tourPlaying={tourPlaying}
+                tourLoop={tourLoop}
                 tourStopIndex={tourStopIndex}
                 onTourStopChange={setTourStopIndex}
                 onTourPlayingChange={setTourPlaying}
