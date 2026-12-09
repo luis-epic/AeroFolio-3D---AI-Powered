@@ -1,5 +1,6 @@
 import { HERO_MEDIA } from '../config/constants';
 import { loadFullHeroVideoBlob } from './heroPlayer';
+import { preloadAllGalleryTextures } from './galleryTexturePreloader';
 
 const DRACO_BASE = './draco/';
 
@@ -40,12 +41,14 @@ export function prefetchHeroVideo(): void {
 }
 
 /**
- * Starts critical 3D decoder warmup and full in-memory video Blob download
- * in parallel right at boot so the entire site is 100% buffered before reveal.
+ * Starts full in-memory video Blob download first (highest priority), followed by
+ * Draco WASM decoder warmup and batched gallery painting decodes in parallel so
+ * every visual asset is decoded and ready before the loading curtain lifts.
  */
 export function startEarlyAssetPreload(liteMode: boolean): void {
+  prefetchHeroVideo();
   if (!liteMode) {
     prefetchDracoDecoder();
+    preloadAllGalleryTextures();
   }
-  prefetchHeroVideo();
 }

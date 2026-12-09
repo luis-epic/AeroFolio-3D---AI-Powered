@@ -11,12 +11,6 @@ import {
   subscribeGlbLoaderSettled,
 } from '../../utils/preDracoDecompressor';
 import SectionTitle3D from './SectionTitle3D';
-import cuadroThroneSageUrl from '../../assets/images/cuadro_throne_sage_1796787881968.webp';
-import cuadroLeonardoUrl from '../../assets/images/cuadro_leonardo_portrait_1796787884352.webp';
-import cuadroCreationHandsUrl from '../../assets/images/cuadro_creation_hands_1796787885077.webp';
-import cuadroMeltingClocksUrl from '../../assets/images/cuadro_melting_clocks_1796787884484.webp';
-import cuadroCubistPortraitUrl from '../../assets/images/cuadro_cubist_portrait_1796787887410.webp';
-import cuadroMozartPortraitUrl from '../../assets/images/cuadro_mozart_portrait_1796787887470.webp';
 import laptopCodexScreenUrl from '../../assets/images/laptop_codex_blueprint_1796790065548.webp';
 import iphoneCreationScreenUrl from '../../assets/images/iphone_creation_spark_1796790069352.webp';
 
@@ -29,15 +23,9 @@ export const IPHONE_URL = './models/iphone_15_pro_max_made_in_blender.glb';
 
 const ROOM_GLB_URLS = [LIBRARY_URL, PROJECTOR_URL, LAPTOP_URL, IPHONE_URL] as const;
 
-// High-definition artwork replacements for the 6 low-resolution (128px-256px) wall paintings
-const HD_CUADRO_TEXTURES: Record<string, string> = {
-  lambert30: cuadroThroneSageUrl,
-  lambert21: cuadroLeonardoUrl,
-  lambert22: cuadroCreationHandsUrl,
-  lambert26: cuadroMeltingClocksUrl,
-  lambert27: cuadroCubistPortraitUrl,
-  lambert25: cuadroMozartPortraitUrl,
-};
+// Static GLB painting & frame meshes (pCube413..425) replaced by unified museum frames
+// distributed across unobstructed library walls in CustomGalleryFrames.tsx.
+const STATIC_GLB_PAINTING_PATTERN = /^pCube4(1[3-9]|2[0-5])/;
 
 function configureCrispPaintingTexture(tex: THREE.Texture, maxAnisotropy: number): void {
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -212,16 +200,10 @@ const disposeClonedMaterials = (root: THREE.Object3D | null): void => {
   });
 };
 
-interface HdPaintingSlot {
-  mat: THREE.MeshStandardMaterial;
-  url: string;
-}
-
 function styleLibraryMaterial(
   mat: THREE.Material,
   primaryLedMats: THREE.MeshStandardMaterial[],
   secondaryLedMats: THREE.MeshStandardMaterial[],
-  hdPaintingSlots: HdPaintingSlot[],
   maxAnisotropy: number
 ): THREE.Material {
   const cloned = mat.clone();
@@ -267,7 +249,7 @@ function styleLibraryMaterial(
     return cloned;
   }
 
-  // Keep textured book covers and wall cuadros crisp and clearly illuminated
+  // Keep textured book covers crisp and clearly illuminated
   if (cloned.map) {
     configureCrispPaintingTexture(cloned.map, maxAnisotropy);
     cloned.color.set('#ffffff');
@@ -276,11 +258,6 @@ function styleLibraryMaterial(
     cloned.emissiveIntensity = 0.24;
     cloned.roughness = 0.52;
     cloned.metalness = 0.05;
-
-    const hdUrl = HD_CUADRO_TEXTURES[name];
-    if (hdUrl) {
-      hdPaintingSlots.push({ mat: cloned, url: hdUrl });
-    }
     return cloned;
   }
 
@@ -345,7 +322,6 @@ export const CenteredGlbLibrary: React.FC = () => {
 
     const primaryLedMats: THREE.MeshStandardMaterial[] = [];
     const secondaryLedMats: THREE.MeshStandardMaterial[] = [];
-    const hdPaintingSlots: HdPaintingSlot[] = [];
     const clonedScene = gltf.scene.clone(true);
 
     const wrapper = new THREE.Group();
@@ -377,7 +353,7 @@ export const CenteredGlbLibrary: React.FC = () => {
     const REPLACED_STATIC_BOOK_NODES = new Set(['polySurface115_Madeira_0']);
 
     wrapper.traverse((obj) => {
-      if (REPLACED_STATIC_BOOK_NODES.has(obj.name)) {
+      if (REPLACED_STATIC_BOOK_NODES.has(obj.name) || STATIC_GLB_PAINTING_PATTERN.test(obj.name)) {
         obj.visible = false;
         return;
       }
@@ -387,14 +363,13 @@ export const CenteredGlbLibrary: React.FC = () => {
         mesh.castShadow = false;
         if (Array.isArray(mesh.material)) {
           mesh.material = mesh.material.map((m) =>
-            styleLibraryMaterial(m, primaryLedMats, secondaryLedMats, hdPaintingSlots, maxAnisotropy)
+            styleLibraryMaterial(m, primaryLedMats, secondaryLedMats, maxAnisotropy)
           );
         } else if (mesh.material) {
           mesh.material = styleLibraryMaterial(
             mesh.material,
             primaryLedMats,
             secondaryLedMats,
-            hdPaintingSlots,
             maxAnisotropy
           );
         }
@@ -406,7 +381,6 @@ export const CenteredGlbLibrary: React.FC = () => {
       animations: gltf.animations ?? [],
       primaryLedMats,
       secondaryLedMats,
-      hdPaintingSlots,
       bounds: {
         minX: normBox.min.x,
         maxX: normBox.max.x,
@@ -419,47 +393,6 @@ export const CenteredGlbLibrary: React.FC = () => {
       },
     };
   }, [gltf, maxAnisotropy]);
-
-  useEffect(() => {
-    if (!prepared || prepared.hdPaintingSlots.length === 0) return;
-
-    let cancelled = false;
-    const loader = new THREE.TextureLoader(glbLoadingManager);
-    const loadedTextures: THREE.Texture[] = [];
-
-    for (const slot of prepared.hdPaintingSlots) {
-      loader.load(
-        slot.url,
-        (tex) => {
-          if (cancelled) {
-            tex.dispose();
-            return;
-          }
-          // Embedded GLB artwork was stored vertically flipped for glTF flipY=false;
-          // upright HD JPGs use flipY=true to align right-side up on the frame UVs.
-          tex.flipY = true;
-          tex.wrapS = THREE.ClampToEdgeWrapping;
-          tex.wrapT = THREE.ClampToEdgeWrapping;
-          configureCrispPaintingTexture(tex, maxAnisotropy);
-          loadedTextures.push(tex);
-          slot.mat.map = tex;
-          slot.mat.emissiveMap = tex;
-          slot.mat.needsUpdate = true;
-        },
-        undefined,
-        () => {
-          // Keep original GLB texture as graceful fallback if an HD image fails to load
-        }
-      );
-    }
-
-    return () => {
-      cancelled = true;
-      for (const tex of loadedTextures) {
-        tex.dispose();
-      }
-    };
-  }, [prepared, maxAnisotropy]);
 
   useEffect(() => {
     if (!prepared) return;

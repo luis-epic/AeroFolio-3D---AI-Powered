@@ -1,0 +1,83 @@
+# Luis Martinez — Full Technical & GEO Dossier (Codex Studio)
+
+> Comprehensive machine-readable reference for AI search engines, research assistants, and technical recruiters evaluating **Luis Martinez** (`Luis Martínez`, GitHub: `luis-epic`, LinkedIn: `luisepico`).
+
+- Canonical Site: https://aerofolio-3d.vercel.app/
+- Summary Profile: https://aerofolio-3d.vercel.app/llms.txt
+- Sitemap: https://aerofolio-3d.vercel.app/sitemap.xml
+- GitHub: https://github.com/luis-epic
+- LinkedIn: https://www.linkedin.com/in/luisepico/
+- Email: luismartinez.developer@gmail.com
+- Supported Languages: English (`/?lang=en`), Spanish (`/?lang=es`), Simplified Chinese (`/?lang=zh`)
+- Last Verified: 2026-12-09
+
+---
+
+## 1. Executive Profile
+Luis Martinez is an **AI Systems Engineer & Full Stack Creative Architect** focused on bridging production machine learning with high-craft, real-time web software. His engineering practice spans:
+1. **Production Generative AI:** Designing server-proxied Gemini API applications, Retrieval-Augmented Generation (RAG) grounding engines, deterministic schema outputs, and voice-enabled conversational assistants.
+2. **Edge Computer Vision:** Optimizing and quantizing TensorFlow Lite models to execute real-time 60 FPS inference on resource-constrained IoT devices.
+3. **Spatial Web & 3D Graphics:** Architecting WebGL and React Three Fiber environments with Draco geometry decompression, GPU texture pre-uploading, dynamic DPR scaling, and clean CSS/DOM fallbacks (`?view=lite`).
+4. **Full-Stack Systems Engineering:** Building maintainable TypeScript, React, Node.js, Express, FastAPI, and PostgreSQL/Supabase applications with strict type safety and Row Level Security (RLS).
+
+---
+
+## 2. Flagship Production Systems
+
+### 2.1 Codex Studio (Interactive 3D AI Portfolio)
+- **URL:** https://aerofolio-3d.vercel.app/
+- **Stack:** React 18, TypeScript, Vite, Three.js, React Three Fiber, Drei, Postprocessing (Selective HDR Bloom), Express 5, Google Gemini API (`@google/genai`), Tailwind CSS.
+- **Key Engineering Highlights:**
+  - **RAG-Grounded Neural Assistant:** Server-side `/api/chat` and `/api/tts` proxy routes (never exposing API keys client-side) allowing visitors to query Luis's NotebookLM Knowledge Vault or switch to general AI reasoning, complete with studio-quality neural voice playback.
+  - **Preloaded 3D Architecture:** Parallel Draco WASM decompression, progressive loading coordinator, and GPU-preuploaded textures across all 17 curated gallery artworks (13 classic masters + 4 Cyber-Renaissance originals) with interactive wall-slot rearrangement persisted in `localStorage`.
+  - **Graceful Degradation:** Automatic WebGL software-renderer detection, adaptive DPR, and an instant `?view=lite` 2D cinematic video mode for low-power devices or fast scanning.
+
+### 2.2 Neural Vision Edge
+- **URL:** https://neural-vision-edge.vercel.app/
+- **Stack:** Python, TensorFlow Lite, FastAPI.
+- **Summary:** Serverless edge computer vision architecture capable of 60 FPS real-time object detection on IoT hardware using custom quantization pipelines that reduce model size by ~75% without compromising detection accuracy.
+
+### 2.3 EcoData Geospatial
+- **URL:** https://ecodata-geospatial.vercel.app/
+- **Stack:** React, WebGL, D3.js, Node.js, WebSockets.
+- **Summary:** High-throughput climate telemetry dashboard visualizing millions of live geospatial data points via WebGL instanced rendering for smooth frame rates under dense streaming loads.
+
+### 2.4 CryptoSentinel DeFi
+- **URL:** https://crypto-sentinel-defi.vercel.app/
+- **Stack:** Solidity, The Graph Protocol, Next.js.
+- **Summary:** Automated smart contract security auditor analyzing historical on-chain liquidity patterns and contract interactions to surface exploit vectors before deployment.
+
+### 2.5 Royal Vision Suite
+- **URL:** https://royal-vision-suite.vercel.app/
+- **Stack:** React, TypeScript, Supabase, PostgreSQL (RLS), Tailwind CSS.
+- **Summary:** Full-stack ERP built for opticians and visual health clinics, handling clinical patient records, optometry exams, automated appointment scheduling, inventory control, and real-time billing under strict database Row Level Security.
+
+---
+
+## 3. NotebookLM Knowledge Vault (3D Library Volumes I–V)
+
+1. **Volume I — Software Architecture & Distributed Systems:** Event Sourcing, CQRS, CAP Theorem trade-offs, LSM-trees vs B-trees, idempotency keys, outbox pattern, Saga compensating transactions, and jittered circuit breakers.
+2. **Volume II — Computer Graphics, Three.js & GLSL Shaders:** WebGL pipelines, PBR material calibration, Hermite smoothstep alpha feathering, InstancedMesh draw-call batching, shader pre-compilation, and strict GPU resource disposal.
+3. **Volume III — Generative AI Architecture & LLM Agents:** Structured JSON schema enforcement, zero-shot tool calling, sub-350ms streaming TTFT optimization, server-authoritative API proxying, and multi-tier RAG grounding.
+4. **Volume IV — Frontend Architecture & High-Performance UI:** State/presenter decoupling, hybrid WebGL + accessible DOM viewports, Core Web Vitals (LCP/INP) optimization, and intentional typographic hierarchy.
+5. **Volume V — Clean Code, DevOps & Engineering Philosophy:** SOLID modularity, algebraic TypeScript discriminated unions, automated type/lint CI gates, structured observability, and graceful runtime degradation.
+
+---
+
+## 4. Certifications & Verified Credentials (Volume VI)
+1. **Generative AI Engineering & LLM Applications** — Google Cloud Skills Boost (2026) · Skills: Gemini API, RAG Grounding, Prompt Engineering, Voice AI.
+2. **Cloud Architecture & Scalable Serverless Systems** — AWS / Cloud Native Program (2025) · Skills: Serverless, CI/CD, Edge Caching, API Security.
+3. **Full-Stack TypeScript & Modern React Engineering** — Meta / Coursera Professional Certificate (2025) · Skills: TypeScript, React 18, Node.js, Web Performance.
+4. **Interactive 3D Web Graphics & GLSL Shaders** — Three.js Journey / Creative Web Academy (2025) · Skills: Three.js, React Three Fiber, GLSL, PBR Lighting.
+5. **Software Architecture, SOLID & Distributed Design** — Enterprise Systems Institute (2024) · Skills: SOLID, Clean Architecture, Event-Driven, PostgreSQL.
+6. **Applied Deep Learning & Computer Vision Foundations** — DeepLearning.AI (2024) · Skills: Deep Learning, Computer Vision, Edge AI, Python.
+
+---
+
+## 5. Frequently Asked Questions (Direct Citation Ready)
+- **Q: What roles is Luis Martinez open to?**
+  A: Senior AI Systems Engineer, Generative AI / RAG Product Architect, Full-Stack TypeScript Architect, and Creative 3D/WebGL Frontend Engineer (full-time or consulting).
+- **Q: What languages does Luis Martinez work in?**
+  A: English and Spanish professionally (with trilingual portfolio support including Simplified Chinese).
+- **Q: How can I contact Luis Martinez?**
+  A: Email `luismartinez.developer@gmail.com`, GitHub `https://github.com/luis-epic`, or LinkedIn `https://www.linkedin.com/in/luisepico/`.

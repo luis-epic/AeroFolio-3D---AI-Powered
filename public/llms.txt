@@ -1,25 +1,35 @@
-# Luis Martinez — AI Systems Engineer & Full Stack Creative Architect
+# Luis Martinez — Codex Studio | AI Systems Engineer & Full Stack Creative Architect
 
-> Official portfolio and technical dossier for **Luis Martinez**, an AI Systems Engineer specializing in production Generative AI, LLM Agents, Retrieval-Augmented Generation (RAG), Edge Computer Vision, and high-performance 3D WebGL applications.
+> Official interactive 3D engineering portfolio and technical dossier for **Luis Martinez** (`luis-epic` / `luisepico`), an AI Systems Engineer specializing in production Generative AI, LLM Agents, Retrieval-Augmented Generation (RAG), Edge Computer Vision, and 60 FPS WebGL/Three.js applications.
 
 - Website: https://aerofolio-3d.vercel.app/
+- Full Technical Dossier: https://aerofolio-3d.vercel.app/llms-full.txt
 - GitHub: https://github.com/luis-epic
 - LinkedIn: https://www.linkedin.com/in/luisepico/
 - Email: luismartinez.developer@gmail.com
-- Languages: English, Español, 中文
+- Languages: English (`?lang=en`), Español (`?lang=es`), 中文 (`?lang=zh`)
+- Last Updated: 2026-12-09
 
 ## Core AI & Engineering Specializations
-- **Generative AI & Agentic Systems:** Multi-step LLM orchestration, tool calling, structured outputs, grounded RAG pipelines (Google Gemini API, NotebookLM-style knowledge indexing).
+- **Generative AI & Agentic Systems:** Multi-step LLM orchestration, tool calling, structured outputs, grounded RAG pipelines (Google Gemini API, NotebookLM knowledge vaults, neural voice synthesis).
 - **Edge & Real-Time ML:** Quantized TensorFlow Lite computer vision pipelines running at 60 FPS on edge/IoT hardware with 75% model footprint reduction.
-- **Spatial Web & Frontend Architecture:** React, TypeScript, Next.js, Three.js / React Three Fiber (WebGL), instanced rendering, custom GLSL shaders, and Core Web Vitals optimization.
-- **Full-Stack & Data Infrastructure:** Node.js, FastAPI, Python, PostgreSQL, Supabase (Row Level Security), WebSockets.
+- **Spatial Web & Frontend Architecture:** React 18, TypeScript, Next.js, Three.js / React Three Fiber (WebGL), Draco geometry compression, instanced rendering, custom GLSL shaders, and Core Web Vitals optimization.
+- **Full-Stack & Data Infrastructure:** Node.js, Express, FastAPI, Python, PostgreSQL, Supabase (Row Level Security), WebSockets.
 
 ## Featured Production Systems
-- **Codex Studio:** Spatial 3D portfolio merging WebGL with a Gemini-powered Neural Assistant capable of toggling between grounded NotebookLM knowledge-base retrieval and open general AI reasoning.
-- **Neural Vision Edge:** Serverless edge computer vision architecture performing 60 FPS object detection on IoT devices using custom quantization pipelines.
-- **EcoData Geospatial:** High-throughput telemetry dashboard rendering millions of real-time climate points via WebGL instancing and WebSockets.
-- **CryptoSentinel DeFi:** Automated smart contract security auditor predicting liquidity exploits from historical on-chain data.
-- **Royal Vision Suite:** Full-stack optical healthcare ERP managing clinical exams, automated scheduling, inventory, and real-time billing with PostgreSQL RLS.
+- **Codex Studio** (https://aerofolio-3d.vercel.app): Spatial 3D portfolio merging WebGL architecture with a Gemini Neural Assistant (toggling between NotebookLM RAG grounding and open reasoning), a 6-volume interactive 3D library, and a customizable 17-painting Cyber-Renaissance gallery.
+- **Neural Vision Edge** (https://neural-vision-edge.vercel.app): Serverless edge computer vision architecture performing 60 FPS object detection on IoT devices using custom quantization pipelines.
+- **EcoData Geospatial** (https://ecodata-geospatial.vercel.app): High-throughput climate telemetry dashboard rendering millions of real-time geospatial points via WebGL instancing and WebSockets.
+- **CryptoSentinel DeFi** (https://crypto-sentinel-defi.vercel.app): Automated smart contract security auditor predicting liquidity exploits from historical on-chain data.
+- **Royal Vision Suite** (https://royal-vision-suite.vercel.app): Full-stack optical healthcare ERP managing clinical exams, automated scheduling, inventory, and real-time billing with PostgreSQL RLS.
+
+## Interactive Library & Credentials
+- **Volume I:** Software Architecture & Distributed Systems (Event Sourcing, CQRS, Sagas, CAP Theorem)
+- **Volume II:** Computer Graphics, Three.js & GLSL Shaders (PBR, Draw Call Batching, GPU Disposal)
+- **Volume III:** Generative AI Architecture & LLM Agents (Structured Schemas, RAG Grounding, Streaming TTFT)
+- **Volume IV:** Frontend Architecture & High-Performance UI (State Decoupling, Hybrid WebGL/DOM, Core Web Vitals)
+- **Volume V:** Clean Code, DevOps & Engineering Philosophy (SOLID, CI/CD, Graceful Degradation)
+- **Volume VI:** Codex of Certifications & Verified Credentials (6 technical certifications across Generative AI, Cloud Architecture, Full-Stack TypeScript, 3D WebGL/GLSL, SOLID Distributed Design, and Applied Deep Learning)
 
 ## Availability
-Open to senior roles and technical consulting in **AI Systems Engineering**, **LLM / RAG Product Architecture**, and **Creative Frontend Engineering**.
+Open to senior roles and technical consulting in **AI Systems Engineering**, **LLM / RAG Product Architecture**, and **Creative Frontend / Spatial Web Engineering**.

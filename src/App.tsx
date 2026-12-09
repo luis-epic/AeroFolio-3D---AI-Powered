@@ -5,10 +5,18 @@ import GlobalLoader, { type LoadingStage } from './components/common/Loader';
 import Overlay from './components/overlay/Overlay';
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
 import { useCameraTour } from './hooks/useCameraTour';
+import { useDocumentSeo } from './hooks/useDocumentSeo';
 import { useHeroAudio } from './hooks/useHeroAudio';
 import type { LibraryController, Section } from './types';
 import { startEarlyAssetPreload } from './utils/assetPreloader';
 import type { CameraBridge } from './utils/cameraTourStore';
+import {
+  DEFAULT_GALLERY_ASSIGNMENTS,
+  clearGalleryAssignments,
+  loadGalleryAssignments,
+  saveGalleryAssignments,
+  swapArtworkToSlot,
+} from './data/galleryArtworks';
 
 // Code-split the WebGL layer so Hero copy and Navigation paint immediately.
 const Scene = lazy(() => import('./components/scene/Scene'));
@@ -23,13 +31,18 @@ if (typeof window !== 'undefined') {
 }
 
 const AppContent: React.FC = () => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
 
   const [activeSection, setActiveSection] = useState<Section>('home');
+  useDocumentSeo(language, activeSection);
   const activeSectionRef = useRef(activeSection);
   activeSectionRef.current = activeSection;
 
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
+  const [selectedArtworkId, setSelectedArtworkId] = useState<string | null>(null);
+  const [galleryAssignments, setGalleryAssignments] = useState<Record<string, string>>(
+    loadGalleryAssignments
+  );
   const [libraryBrowse3D, setLibraryBrowse3D] = useState<boolean>(false);
 
   const [liteMode, setLiteMode] = useState(readLiteMode);
@@ -46,6 +59,7 @@ const AppContent: React.FC = () => {
 
   const handleTourStart = useCallback(() => {
     setSelectedBookId(null);
+    setSelectedArtworkId(null);
     setLibraryBrowse3D(false);
     setActiveSection('home');
   }, []);
@@ -64,6 +78,7 @@ const AppContent: React.FC = () => {
   const handleAudioStart = useCallback(() => {
     stopTour();
     setSelectedBookId(null);
+    setSelectedArtworkId(null);
     setLibraryBrowse3D(false);
     setActiveSection('home');
   }, [stopTour]);
@@ -91,17 +106,18 @@ const AppContent: React.FC = () => {
   }, [liteMode]);
 
   useEffect(() => {
-    if (activeSection !== 'home' || selectedBookId !== null) {
+    if (activeSection !== 'home' || selectedBookId !== null || selectedArtworkId !== null) {
       setHeroPlaying(false);
     }
     if (activeSection !== 'library') {
       setLibraryBrowse3D(false);
     }
-  }, [activeSection, selectedBookId, setHeroPlaying]);
+  }, [activeSection, selectedBookId, selectedArtworkId, setHeroPlaying]);
 
   const handleCloseOverlay = useCallback(() => {
     React.startTransition(() => {
       setSelectedBookId(null);
+      setSelectedArtworkId(null);
       setLibraryBrowse3D(false);
       setActiveSection('home');
     });
@@ -111,6 +127,7 @@ const AppContent: React.FC = () => {
     (section: Section) => {
       stopTour();
       setSelectedBookId(null);
+      setSelectedArtworkId(null);
       setLibraryBrowse3D(section === 'library' && !liteModeRef.current);
       setActiveSection(section);
     },
@@ -121,6 +138,7 @@ const AppContent: React.FC = () => {
     (section: Section) => {
       stopTour();
       setSelectedBookId(null);
+      setSelectedArtworkId(null);
       setActiveSection(section);
     },
     [stopTour]
@@ -129,6 +147,7 @@ const AppContent: React.FC = () => {
   const handleSelectBook = useCallback(
     (bookId: string) => {
       stopTour();
+      setSelectedArtworkId(null);
       setSelectedBookId(bookId);
     },
     [stopTour]
@@ -136,6 +155,32 @@ const AppContent: React.FC = () => {
 
   const handleCloseBook = useCallback(() => {
     setSelectedBookId(null);
+  }, []);
+
+  const handleSelectArtwork = useCallback(
+    (artworkId: string) => {
+      stopTour();
+      setSelectedBookId(null);
+      setSelectedArtworkId(artworkId);
+    },
+    [stopTour]
+  );
+
+  const handleCloseArtwork = useCallback(() => {
+    setSelectedArtworkId(null);
+  }, []);
+
+  const handleMoveArtworkToSlot = useCallback((artworkId: string, targetSlotId: string) => {
+    setGalleryAssignments((prev) => {
+      const next = swapArtworkToSlot(prev, artworkId, targetSlotId);
+      saveGalleryAssignments(next);
+      return next;
+    });
+  }, []);
+
+  const handleResetGalleryLayout = useCallback(() => {
+    clearGalleryAssignments();
+    setGalleryAssignments({ ...DEFAULT_GALLERY_ASSIGNMENTS });
   }, []);
 
   const libraryController = useMemo<LibraryController>(
@@ -163,6 +208,7 @@ const AppContent: React.FC = () => {
   const toggleLiteMode = useCallback(() => {
     setAppReady(false);
     setSelectedBookId(null);
+    setSelectedArtworkId(null);
     setLibraryBrowse3D(false);
     setLoadState({ progress: 12, stage: 'video' });
     resetForModeSwitch();
@@ -176,7 +222,11 @@ const AppContent: React.FC = () => {
     });
   }, [resetForModeSwitch]);
 
-  const videoPaused = activeSection !== 'home' || selectedBookId !== null || !appReady;
+  const videoPaused =
+    activeSection !== 'home' ||
+    selectedBookId !== null ||
+    selectedArtworkId !== null ||
+    !appReady;
   const heroVideo = (
     <HeroVideo
       paused={videoPaused}
@@ -214,6 +264,12 @@ const AppContent: React.FC = () => {
           onClose={handleCloseOverlay}
           setActiveSection={handleNavigateOverlay}
           library={libraryController}
+          selectedArtworkId={selectedArtworkId}
+          galleryAssignments={galleryAssignments}
+          onSelectArtwork={handleSelectArtwork}
+          onMoveArtworkToSlot={handleMoveArtworkToSlot}
+          onResetGalleryLayout={handleResetGalleryLayout}
+          onCloseArtwork={handleCloseArtwork}
           audio={audioController}
           tour={tourController}
           liteMode={liteMode}
@@ -238,6 +294,9 @@ const AppContent: React.FC = () => {
                   setActiveSection={handleNavigateScene}
                   selectedBookId={selectedBookId}
                   onSelectBook={handleSelectBook}
+                  selectedArtworkId={selectedArtworkId}
+                  galleryAssignments={galleryAssignments}
+                  onSelectArtwork={handleSelectArtwork}
                   labels={t.labels}
                   videoPaused={videoPaused}
                   soundOn={audioController.soundOn}

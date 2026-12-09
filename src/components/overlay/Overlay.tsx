@@ -22,6 +22,9 @@ const InteractiveBookReader = lazy(() =>
 const CertificatesBookReader = lazy(() =>
   import('./CertificatesBookReader').then((m) => ({ default: m.CertificatesBookReader }))
 );
+const ArtworkLightbox = lazy(() =>
+  import('./ArtworkLightbox').then((m) => ({ default: m.ArtworkLightbox }))
+);
 const AboutChatPanel = lazy(() => import('./AboutChatPanel'));
 const ContactPanel = lazy(() => import('./ContactPanel'));
 
@@ -32,6 +35,12 @@ interface OverlayProps {
   onClose: () => void;
   setActiveSection: (section: Section) => void;
   library: LibraryController;
+  selectedArtworkId: string | null;
+  galleryAssignments: Record<string, string>;
+  onSelectArtwork: (artworkId: string) => void;
+  onMoveArtworkToSlot: (artworkId: string, targetSlotId: string) => void;
+  onResetGalleryLayout: () => void;
+  onCloseArtwork: () => void;
   audio: AudioController;
   tour: TourController;
   liteMode: boolean;
@@ -43,6 +52,12 @@ const Overlay: React.FC<OverlayProps> = ({
   onClose,
   setActiveSection,
   library,
+  selectedArtworkId,
+  galleryAssignments,
+  onSelectArtwork,
+  onMoveArtworkToSlot,
+  onResetGalleryLayout,
+  onCloseArtwork,
   audio,
   tour,
   liteMode,
@@ -61,18 +76,24 @@ const Overlay: React.FC<OverlayProps> = ({
   const showSectionModal =
     activeSection !== 'home' &&
     library.selectedBookId === null &&
+    selectedArtworkId === null &&
     !(activeSection === 'library' && library.browse3D && !liteMode);
 
-  // Close active modal on Escape (when book reader is not handling Escape)
+  // Close active modal on Escape (when book reader or artwork lightbox is not handling Escape)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && library.selectedBookId === null && activeSection !== 'home') {
+      if (
+        e.key === 'Escape' &&
+        library.selectedBookId === null &&
+        selectedArtworkId === null &&
+        activeSection !== 'home'
+      ) {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeSection, onClose, library.selectedBookId]);
+  }, [activeSection, onClose, library.selectedBookId, selectedArtworkId]);
 
   useEffect(() => {
     if (showSectionModal) {
@@ -133,7 +154,12 @@ const Overlay: React.FC<OverlayProps> = ({
       />
 
       <Hero
-        hidden={activeSection !== 'home' || tour.active || library.selectedBookId !== null}
+        hidden={
+          activeSection !== 'home' ||
+          tour.active ||
+          library.selectedBookId !== null ||
+          selectedArtworkId !== null
+        }
         copy={t.home}
         soundOn={audio.soundOn}
         heroEnded={audio.heroEnded}
@@ -152,7 +178,11 @@ const Overlay: React.FC<OverlayProps> = ({
         tourActive={tour.active}
         onToggleTourActive={tour.onToggleActive}
         viewLabels={t.home.cta}
-        hideOnMobile={activeSection !== 'home' || library.selectedBookId !== null}
+        hideOnMobile={
+          activeSection !== 'home' ||
+          library.selectedBookId !== null ||
+          selectedArtworkId !== null
+        }
       />
 
       {tour.active && !liteMode && (
@@ -176,8 +206,12 @@ const Overlay: React.FC<OverlayProps> = ({
         />
       )}
 
-      {/* Subtle floating guide when exploring the 5 interactive 3D books in the library */}
-      {activeSection === 'library' && library.browse3D && !library.selectedBookId && !liteMode && (
+      {/* Subtle floating guide when exploring the interactive 3D books in the library */}
+      {activeSection === 'library' &&
+        library.browse3D &&
+        !library.selectedBookId &&
+        !selectedArtworkId &&
+        !liteMode && (
         <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.6rem+env(safe-area-inset-bottom,0px))] z-20 flex justify-center px-4 md:bottom-24">
           <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-white/12 bg-[#070b14]/94 px-4 py-2 text-xs text-slate-200 shadow-[0_12px_32px_rgba(0,0,0,0.65)]">
             <BookOpen aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
@@ -203,7 +237,11 @@ const Overlay: React.FC<OverlayProps> = ({
         onNavigate={handleNav}
         labels={t.labels}
         nextLabel={t.home.cta.next}
-        hidden={(tour.active && !liteMode) || library.selectedBookId !== null}
+        hidden={
+          (tour.active && !liteMode) ||
+          library.selectedBookId !== null ||
+          selectedArtworkId !== null
+        }
       />
 
       {/* Immersive Open-Book Reader Overlay (Vol. I–V NotebookLM or Vol. VI Certifications Codex) */}
@@ -223,6 +261,21 @@ const Overlay: React.FC<OverlayProps> = ({
               onAskAI={handleAskAIFromLibrary}
             />
           )}
+        </Suspense>
+      )}
+
+      {/* Museum Lightbox Overlay for all 10 unified paintings with interactive wall placement */}
+      {selectedArtworkId && (
+        <Suspense fallback={null}>
+          <ArtworkLightbox
+            artworkId={selectedArtworkId}
+            assignments={galleryAssignments}
+            onSelectArtwork={onSelectArtwork}
+            onMoveArtworkToSlot={onMoveArtworkToSlot}
+            onResetGalleryLayout={onResetGalleryLayout}
+            onClose={onCloseArtwork}
+            onNavigateSection={setActiveSection}
+          />
         </Suspense>
       )}
 

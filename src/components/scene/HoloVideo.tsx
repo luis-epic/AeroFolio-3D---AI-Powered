@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Sparkles } from '@react-three/drei';
 import {
   AdditiveBlending,
@@ -177,6 +177,7 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
   hideBase = false,
   onMediaReady,
 }) => {
+  const gl = useThree((state) => state.gl);
   const ringRef = useRef<Mesh>(null);
   const scanRef = useRef<Mesh>(null);
   const pictureRef = useRef<Mesh>(null);
@@ -184,27 +185,34 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
   const prefersReducedMotion = usePrefersReducedMotion();
   const [videoTexture, setVideoTexture] = useState<VideoTexture | null>(null);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+  const [videoFrameReady, setVideoFrameReady] = useState(false);
 
   // Asking for sound is an explicit request to play, so it overrides the still.
   const showStill = (prefersReducedMotion || prefersSaveData()) && !soundOn;
 
   const onMediaReadyRef = useRef(onMediaReady);
   onMediaReadyRef.current = onMediaReady;
+  const soundOnRef = useRef(soundOn);
+  soundOnRef.current = soundOn;
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+  const onSoundEndRef = useRef(onSoundEnd);
+  onSoundEndRef.current = onSoundEnd;
+
   const [imageReady, setImageReady] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
   const readyNotifiedRef = useRef(false);
 
-  // Shown until the first video frame decodes, and permanently for visitors who
-  // asked for reduced motion or data saving.
-  //
-  // Loaded in an effect, never during render: TextureLoader.load() notifies
-  // three's loading manager synchronously, which updates the loader state.
+  // Shown until the first decoded video frame is uploaded to GPU, and permanently
+  // for visitors who asked for reduced motion or data saving.
   const [imageTexture, setImageTexture] = useState<Texture | null>(null);
   useEffect(() => {
     let active = true;
     setImageReady(false);
     const texture = loadImageTexture(showStill ? HERO_MEDIA.still : HERO_MEDIA.poster, () => {
-      if (active) setImageReady(true);
+      if (!active) return;
+      gl.initTexture(texture);
+      setImageReady(true);
     });
     setImageTexture(texture);
     return () => {
@@ -212,7 +220,7 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
       texture.dispose();
       setImageTexture(null);
     };
-  }, [showStill]);
+  }, [showStill, gl]);
 
   const edgeFade = useMemo(createEdgeFade, []);
   const beamFade = useMemo(createBeamFade, []);
@@ -230,20 +238,22 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
 
   useEffect(() => {
     if (showStill) {
+      setVideoFrameReady(false);
       setVideoReady(true);
       return;
     }
 
     let cancelled = false;
+    setVideoFrameReady(false);
     setVideoReady(false);
 
     const videoUrl = getPreferredHeroVideoUrl();
     const element = document.createElement('video');
     element.dataset.clip = 'full';
     element.crossOrigin = 'anonymous';
-    element.muted = false;
-    // Plays once. When it ends the texture keeps the last frame, so the
-    // hologram rests on a final pose instead of starting over.
+    // Start muted while behind the opaque loading curtain so hardware frame-0 warm-up
+    // is permitted by browser autoplay policies without producing sound before reveal.
+    element.muted = true;
     element.loop = false;
     element.playsInline = true;
     element.setAttribute('playsinline', '');
@@ -263,6 +273,7 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
     let texture: VideoTexture | null = null;
     let settled = false;
     let rvfcHandle: number | null = null;
+    let warmupTimer: number | null = null;
 
     type VideoWithRvfc = HTMLVideoElement & {
       requestVideoFrameCallback?: (cb: () => void) => number;
@@ -277,6 +288,7 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
         if (texture) {
           texture.needsUpdate = true;
         }
+        setVideoFrameReady(true);
         scheduleVideoFrameSync();
       });
     };
@@ -294,11 +306,14 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
       scheduleVideoFrameSync();
     };
 
-    const markReady = () => {
-      if (settled || cancelled) return;
-      settled = true;
+    const finalizeReady = (hasDecodedFrame: boolean) => {
+      if (cancelled) return;
+      if (warmupTimer !== null) {
+        window.clearTimeout(warmupTimer);
+        warmupTimer = null;
+      }
       element.pause();
-      if (element.currentTime !== 0) {
+      if (element.currentTime > 0.02) {
         try {
           element.currentTime = 0;
         } catch {
@@ -306,7 +321,50 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
         }
       }
       createTextureIfNeeded();
+      if (texture && element.readyState >= 2 && element.videoWidth > 0) {
+        texture.needsUpdate = true;
+        gl.initTexture(texture);
+      }
+      if (hasDecodedFrame && element.videoWidth > 0) {
+        setVideoFrameReady(true);
+      }
       setVideoReady(true);
+    };
+
+    const markReady = () => {
+      if (settled || cancelled) return;
+      settled = true;
+      createTextureIfNeeded();
+
+      // Silently warm-decode frame 0 behind the loading curtain so WebGL uploads a real
+      // video surface immediately and zero blank frames appear when the curtain lifts.
+      let finished = false;
+      const done = (decoded: boolean) => {
+        if (finished || cancelled) return;
+        finished = true;
+        finalizeReady(decoded);
+      };
+
+      warmupTimer = window.setTimeout(() => done(element.readyState >= 2), 450);
+
+      element.muted = true;
+      const playPromise = element.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            if (cancelled || finished) return;
+            if (typeof rvfcVideo.requestVideoFrameCallback === 'function') {
+              rvfcVideo.requestVideoFrameCallback(() => done(true));
+            } else {
+              window.requestAnimationFrame(() => done(true));
+            }
+          })
+          .catch(() => {
+            done(element.readyState >= 2);
+          });
+      } else {
+        done(element.readyState >= 2);
+      }
     };
 
     const handleError = () => {
@@ -323,10 +381,14 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
       if (!cancelled && !settled) {
         if (element.readyState >= 2) {
           createTextureIfNeeded();
+          if (texture && element.videoWidth > 0) {
+            gl.initTexture(texture);
+            setVideoFrameReady(true);
+          }
         }
         setVideoReady(true);
       }
-    }, 10000);
+    }, 18000);
 
     setVideo(element);
     const detach = attachHeroVideo(element);
@@ -350,6 +412,9 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
     return () => {
       cancelled = true;
       window.clearTimeout(fallbackTimer);
+      if (warmupTimer !== null) {
+        window.clearTimeout(warmupTimer);
+      }
       if (rvfcHandle !== null && typeof rvfcVideo.cancelVideoFrameCallback === 'function') {
         rvfcVideo.cancelVideoFrameCallback(rvfcHandle);
       }
@@ -363,9 +428,10 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
       element.remove();
       texture?.dispose();
       setVideoTexture(null);
+      setVideoFrameReady(false);
       setVideo(null);
     };
-  }, [showStill]);
+  }, [showStill, gl]);
 
   useEffect(() => {
     if (imageReady && (showStill || videoReady) && !readyNotifiedRef.current) {
@@ -374,13 +440,13 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
     }
   }, [imageReady, videoReady, showStill]);
 
-  // The restart with sound happens in the click (see utils/heroPlayer).
+  // Keep audio volume and mute state synchronized once ready (never unmute before reveal).
   useEffect(() => {
-    if (!video) return;
+    if (!video || !videoReady) return;
     if (soundOn) switchToFullClip(video);
     video.volume = toMediaVolume(volume);
-    video.muted = !soundOn || volume <= 0;
-  }, [video, soundOn, volume]);
+    video.muted = paused || !soundOn || volume <= 0;
+  }, [video, videoReady, paused, soundOn, volume]);
 
   useEffect(() => {
     if (!video) return;
@@ -393,7 +459,6 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
 
   useEffect(() => {
     if (!video || !videoReady) return;
-    let startTimer: number | null = null;
 
     const startPlayback = () => {
       if (paused || document.hidden || video.ended || !video.paused) return;
@@ -403,46 +468,35 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
           video.currentTime = 0;
         }
       }
-      // Autoplay can be refused (e.g. iOS low power mode); the poster stays
-      // visible. If it was refused because of the sound, fall back to muted.
+      video.volume = toMediaVolume(volumeRef.current);
+      video.muted = !soundOnRef.current || volumeRef.current <= 0;
+
+      // Start immediately on reveal. If unmuted autoplay is refused by browser policy,
+      // retry muted in the exact same microtask so playback begins with zero delay.
       video.play().catch(() => {
-        if (soundOn) onSoundEnd();
+        if (!video.muted) {
+          video.muted = true;
+          onSoundEndRef.current();
+          video.play().catch(() => undefined);
+        }
       });
     };
 
     const sync = () => {
-      if (startTimer !== null) {
-        window.clearTimeout(startTimer);
-        startTimer = null;
-      }
       if (paused || document.hidden) {
         video.pause();
         return;
       }
       if (video.ended || !video.paused) return;
-
-      // On first reveal after the loading curtain lifts, let the initial WebGL frame settle
-      // briefly (~160ms) so GPU shader warm-up never causes audio to run ahead of frame 0.
-      if (!hasStartedOnceRef.current) {
-        startTimer = window.setTimeout(() => {
-          startTimer = null;
-          startPlayback();
-        }, 160);
-        return;
-      }
-
       startPlayback();
     };
 
     sync();
     document.addEventListener('visibilitychange', sync);
     return () => {
-      if (startTimer !== null) {
-        window.clearTimeout(startTimer);
-      }
       document.removeEventListener('visibilitychange', sync);
     };
-  }, [video, videoReady, paused, soundOn, onSoundEnd]);
+  }, [video, videoReady, paused]);
 
   // These keep the projection alive while the picture itself is frozen.
   useFrame((state) => {
@@ -450,6 +504,9 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
       if (video.currentTime !== lastUploadedTimeRef.current) {
         lastUploadedTimeRef.current = video.currentTime;
         videoTexture.needsUpdate = true;
+        if (!videoFrameReady && video.videoWidth > 0) {
+          setVideoFrameReady(true);
+        }
       }
     }
 
@@ -468,7 +525,7 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
     }
   });
 
-  const map = videoTexture ?? imageTexture;
+  const map = videoTexture && videoFrameReady ? videoTexture : imageTexture;
 
   return (
     <group>

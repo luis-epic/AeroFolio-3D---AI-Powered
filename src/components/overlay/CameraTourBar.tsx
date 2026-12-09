@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -8,7 +8,11 @@ import {
   X,
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
-import type { CameraTourStop } from '../../utils/cameraTourStore';
+import type { Language } from '../../types';
+import {
+  subscribeTourSubLabel,
+  type CameraTourStop,
+} from '../../utils/cameraTourStore';
 import { playClickSound, playHoverSound } from '../../utils/soundEngine';
 
 interface CameraTourBarProps {
@@ -38,8 +42,13 @@ export const CameraTourBar: React.FC<CameraTourBarProps> = ({
   onExit,
 }) => {
   const { language } = useLanguage();
+  const [subLabel, setSubLabel] = useState<Record<Language, string> | null>(null);
+
+  useEffect(() => subscribeTourSubLabel(setSubLabel), []);
+
   const safeIndex = stops.length > 0 ? ((currentIndex % stops.length) + stops.length) % stops.length : 0;
   const activeStop = stops[safeIndex];
+  const localizedSub = subLabel ? subLabel[language] || subLabel.en : null;
 
   const labels = {
     tour: language === 'es' ? 'Tour 3D' : language === 'zh' ? '3D 导览' : '3D Tour',
@@ -60,9 +69,14 @@ export const CameraTourBar: React.FC<CameraTourBarProps> = ({
       className="pointer-events-auto fixed bottom-[calc(env(safe-area-inset-bottom,0px)+1rem)] left-1/2 z-40 inline-flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-full border border-white/10 bg-[#060a14]/78 px-2 py-1.5 text-white shadow-[0_12px_32px_rgba(0,0,0,0.58)] sm:bottom-5"
     >
       <div className="flex min-w-0 items-center gap-2 pl-2 pr-1.5">
-        <span className="max-w-[96px] truncate font-display text-[11px] font-medium text-slate-200/95 sm:max-w-[160px]">
+        <span className="max-w-[110px] truncate font-display text-[11px] font-medium text-slate-200/95 sm:max-w-[170px]">
           {activeStop.name}
         </span>
+        {localizedSub && (
+          <span className="hidden shrink-0 font-mono text-[10px] text-[#e5b96f]/90 md:inline">
+            {localizedSub}
+          </span>
+        )}
         <span className="shrink-0 font-mono text-[10px] tabular-nums text-cyan-300/80">
           {safeIndex + 1}/{stops.length}
         </span>

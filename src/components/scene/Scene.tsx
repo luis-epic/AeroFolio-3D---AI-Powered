@@ -6,6 +6,11 @@ import { Section } from '../../types';
 import Experience from './Experience';
 import { glbLoadingManager, preloadAllRoomGlbs, subscribeGlbProgress } from './GlbRoomElements';
 import { releaseDracoWorkerPool } from '../../utils/preDracoDecompressor';
+import {
+  preloadAllGalleryTextures,
+  subscribeGalleryTextureProgress,
+  uploadGalleryTexturesToGpu,
+} from '../../utils/galleryTexturePreloader';
 import type { LoadingStage } from '../common/Loader';
 import type { CameraBridge } from '../../utils/cameraTourStore';
 
@@ -48,10 +53,31 @@ const PostProcessingRig: React.FC<{ isSoftwareGl: boolean; lowPerf: boolean }> =
   );
 };
 
+const GalleryGpuUploader: React.FC<{
+  texturesReady: boolean;
+  onUploaded: () => void;
+}> = ({ texturesReady, onUploaded }) => {
+  const gl = useThree((state) => state.gl);
+  const uploadedRef = useRef(false);
+
+  useEffect(() => {
+    if (!texturesReady || uploadedRef.current) return;
+    uploadedRef.current = true;
+    uploadGalleryTexturesToGpu(gl);
+    onUploaded();
+  }, [texturesReady, gl, onUploaded]);
+
+  return null;
+};
+
 interface LoadCoordinatorProps {
   glbsDone: boolean;
   glbLoaded: number;
   glbTotal: number;
+  galleryLoaded: number;
+  galleryTotal: number;
+  galleryTexturesReady: boolean;
+  galleryGpuReady: boolean;
   experienceMounted: boolean;
   holoMediaReady: boolean;
   onLoadProgress: (progress: number, stage: LoadingStage) => void;
@@ -62,6 +88,10 @@ const LoadCoordinator: React.FC<LoadCoordinatorProps> = ({
   glbsDone,
   glbLoaded,
   glbTotal,
+  galleryLoaded,
+  galleryTotal,
+  galleryTexturesReady,
+  galleryGpuReady,
   experienceMounted,
   holoMediaReady,
   onLoadProgress,
@@ -130,7 +160,7 @@ const LoadCoordinator: React.FC<LoadCoordinatorProps> = ({
       readyFiredRef.current = true;
       onProgressRef.current(100, 'ready');
       onReadyRef.current();
-    }, 14000);
+    }, 22000);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -143,8 +173,11 @@ const LoadCoordinator: React.FC<LoadCoordinatorProps> = ({
       return;
     }
 
-    if (managerActive) {
-      const texPct = Math.round(74 + (Math.min(100, managerProgress) / 100) * 16);
+    if (managerActive || !galleryTexturesReady || !galleryGpuReady) {
+      const galleryRatio = galleryTotal > 0 ? galleryLoaded / galleryTotal : 1;
+      const mgrRatio = managerActive ? Math.min(100, managerProgress) / 100 : 1;
+      const combinedRatio = (galleryRatio + mgrRatio) * 0.5;
+      const texPct = Math.round(74 + combinedRatio * 16);
       onProgressRef.current(texPct, 'textures');
       return;
     }
@@ -157,7 +190,7 @@ const LoadCoordinator: React.FC<LoadCoordinatorProps> = ({
     onProgressRef.current(98, 'video');
     let cancelled = false;
     let raf2 = 0;
-    // Wait two painted frames behind the opaque curtain so initial WebGL shaders compile smoothly
+    // Wait two painted frames behind the opaque curtain so all 17 artworks and shaders render fully
     const raf1 = window.requestAnimationFrame(() => {
       if (cancelled || readyFiredRef.current) return;
       raf2 = window.requestAnimationFrame(() => {
@@ -173,7 +206,19 @@ const LoadCoordinator: React.FC<LoadCoordinatorProps> = ({
       window.cancelAnimationFrame(raf1);
       if (raf2) window.cancelAnimationFrame(raf2);
     };
-  }, [glbsDone, glbLoaded, glbTotal, experienceMounted, managerActive, managerProgress, holoMediaReady]);
+  }, [
+    glbsDone,
+    glbLoaded,
+    glbTotal,
+    galleryLoaded,
+    galleryTotal,
+    galleryTexturesReady,
+    galleryGpuReady,
+    experienceMounted,
+    managerActive,
+    managerProgress,
+    holoMediaReady,
+  ]);
 
   return null;
 };
@@ -183,6 +228,9 @@ interface SceneProps {
   setActiveSection: (section: Section) => void;
   selectedBookId: string | null;
   onSelectBook: (bookId: string) => void;
+  selectedArtworkId: string | null;
+  galleryAssignments: Record<string, string>;
+  onSelectArtwork: (artworkId: string) => void;
   labels: Record<Section, string>;
   videoPaused: boolean;
   soundOn: boolean;
@@ -206,6 +254,9 @@ const Scene: React.FC<SceneProps> = ({
   setActiveSection,
   selectedBookId,
   onSelectBook,
+  selectedArtworkId,
+  galleryAssignments,
+  onSelectArtwork,
   labels,
   videoPaused,
   soundOn,
@@ -233,15 +284,25 @@ const Scene: React.FC<SceneProps> = ({
     return Math.min(window.devicePixelRatio || 1, maxCap);
   });
   const [glbProgress, setGlbProgress] = useState({ loaded: 0, total: 4 });
+  const [galleryTexProgress, setGalleryTexProgress] = useState({ loaded: 0, total: 17, ready: false });
+  const [galleryGpuReady, setGalleryGpuReady] = useState(false);
   const [experienceMounted, setExperienceMounted] = useState(false);
   const [holoMediaReady, setHoloMediaReady] = useState(false);
   const contextCleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     preloadAllRoomGlbs();
-    return subscribeGlbProgress((loaded, total) => {
+    preloadAllGalleryTextures();
+    const unsubGlb = subscribeGlbProgress((loaded, total) => {
       setGlbProgress({ loaded, total });
     });
+    const unsubTex = subscribeGalleryTextureProgress((loaded, total, ready) => {
+      setGalleryTexProgress({ loaded, total, ready });
+    });
+    return () => {
+      unsubGlb();
+      unsubTex();
+    };
   }, []);
 
   useEffect(() => {
@@ -253,6 +314,7 @@ const Scene: React.FC<SceneProps> = ({
 
   const handleExperienceMounted = useCallback(() => setExperienceMounted(true), []);
   const handleHoloMediaReady = useCallback(() => setHoloMediaReady(true), []);
+  const handleGalleryGpuReady = useCallback(() => setGalleryGpuReady(true), []);
 
   const handleCanvasCreated = useCallback(({ gl }: { gl: { domElement: HTMLCanvasElement } }) => {
     contextCleanupRef.current?.();
@@ -300,10 +362,18 @@ const Scene: React.FC<SceneProps> = ({
           }}
         />
         <AdaptiveDpr pixelated />
+        <GalleryGpuUploader
+          texturesReady={galleryTexProgress.ready}
+          onUploaded={handleGalleryGpuReady}
+        />
         <LoadCoordinator
           glbsDone={glbProgress.loaded >= glbProgress.total}
           glbLoaded={glbProgress.loaded}
           glbTotal={glbProgress.total}
+          galleryLoaded={galleryTexProgress.loaded}
+          galleryTotal={galleryTexProgress.total}
+          galleryTexturesReady={galleryTexProgress.ready}
+          galleryGpuReady={galleryGpuReady}
           experienceMounted={experienceMounted}
           holoMediaReady={holoMediaReady}
           onLoadProgress={onLoadProgress}
@@ -315,6 +385,9 @@ const Scene: React.FC<SceneProps> = ({
             setActiveSection={setActiveSection}
             selectedBookId={selectedBookId}
             onSelectBook={onSelectBook}
+            selectedArtworkId={selectedArtworkId}
+            galleryAssignments={galleryAssignments}
+            onSelectArtwork={onSelectArtwork}
             labels={labels}
             videoPaused={videoPaused}
             soundOn={soundOn}

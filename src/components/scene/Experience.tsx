@@ -18,6 +18,7 @@ import type { Section } from '../../types';
 import { DEFAULT_ROOM_LAYOUT } from '../../utils/roomLayoutStore';
 import {
   DEFAULT_TOUR_STOPS,
+  setActiveTourSubLabel,
   type CameraBridge,
   type CameraPose,
 } from '../../utils/cameraTourStore';
@@ -27,6 +28,8 @@ import InteractiveNotebookBooks, {
   getNotebookBookTransform,
   LIBRARY_SHELF_CAMERA,
 } from './InteractiveNotebookBooks';
+import CustomGalleryFrames from './CustomGalleryFrames';
+import { GALLERY_WALL_SLOTS, findSlotIdForArtwork } from '../../data/galleryArtworks';
 
 const CyberLibrary = lazy(() => import('./CyberLibrary'));
 
@@ -35,6 +38,9 @@ interface ExperienceProps {
   setActiveSection: (section: Section) => void;
   selectedBookId: string | null;
   onSelectBook: (bookId: string) => void;
+  selectedArtworkId: string | null;
+  galleryAssignments: Record<string, string>;
+  onSelectArtwork: (artworkId: string) => void;
   labels: {
     home: string;
     projects: string;
@@ -94,9 +100,11 @@ const ROOM_CAMERA_BOUNDS = new Box3(
 const getSectionMaxDistance = (
   section: Section,
   hasSelectedBook: boolean,
+  hasSelectedArtwork: boolean,
   isMobile: boolean
 ): number => {
   if (hasSelectedBook) return isMobile ? 5.5 : 4.8;
+  if (hasSelectedArtwork) return isMobile ? 6.2 : 5.2;
   switch (section) {
     case 'home':
       return isMobile ? 16.0 : 14.5;
@@ -156,6 +164,9 @@ const Experience: React.FC<ExperienceProps> = ({
   setActiveSection,
   selectedBookId,
   onSelectBook,
+  selectedArtworkId,
+  galleryAssignments,
+  onSelectArtwork,
   labels,
   videoPaused,
   soundOn,
@@ -212,13 +223,18 @@ const Experience: React.FC<ExperienceProps> = ({
     ctrl.minPolarAngle = 0.28;
     ctrl.maxPolarAngle = Math.PI / 2 - 0.03;
     ctrl.minDistance = 1.6;
-    ctrl.maxDistance = getSectionMaxDistance(activeSection, selectedBookId !== null, isMobile);
+    ctrl.maxDistance = getSectionMaxDistance(
+      activeSection,
+      selectedBookId !== null,
+      selectedArtworkId !== null,
+      isMobile
+    );
     ctrl.dollySpeed = 0.7;
     ctrl.boundaryEnclosesCamera = true;
     ctrl.setBoundary(ROOM_CAMERA_BOUNDS);
     ctrl.touches.one = CameraControlsImpl.ACTION.TOUCH_ROTATE;
     ctrl.touches.two = CameraControlsImpl.ACTION.TOUCH_DOLLY_TRUCK;
-  }, [activeSection, selectedBookId, isMobile]);
+  }, [activeSection, selectedBookId, selectedArtworkId, isMobile]);
 
   useEffect(() => {
     cameraBridgeRef.current = {
@@ -329,6 +345,29 @@ const Experience: React.FC<ExperienceProps> = ({
       }
     }
 
+    if (selectedArtworkId) {
+      const slotId = findSlotIdForArtwork(galleryAssignments, selectedArtworkId);
+      const slot = slotId ? GALLERY_WALL_SLOTS.find((s) => s.id === slotId) : undefined;
+      if (slot) {
+        const [ax, ay, az] = slot.position;
+        const nx = Math.sin(slot.rotationY);
+        const nz = Math.cos(slot.rotationY);
+        const camDist = isMobile ? 2.95 : 2.35;
+        const targetX = Math.max(-7.3, Math.min(7.3, ax + nx * 0.15));
+        const targetZ = Math.max(-11.35, Math.min(12.5, az + nz * 0.15));
+        controlsRef.current.setLookAt(
+          ax + nx * camDist,
+          ay,
+          az + nz * camDist,
+          targetX,
+          ay,
+          targetZ,
+          true
+        );
+        return;
+      }
+    }
+
     const baseConfig =
       activeSection === 'library' && glbLibraryLoaded
         ? isMobile
@@ -345,43 +384,68 @@ const Experience: React.FC<ExperienceProps> = ({
       baseConfig.target[2],
       true
     );
-  }, [activeSection, selectedBookId, introFinished, isMobile, glbLibraryLoaded, tourActive]);
+  }, [
+    activeSection,
+    selectedBookId,
+    selectedArtworkId,
+    galleryAssignments,
+    introFinished,
+    isMobile,
+    glbLibraryLoaded,
+    tourActive,
+  ]);
 
-  // --- CINEMATIC TOUR SEQUENCER ---
+  // --- CINEMATIC TOUR SEQUENCER (supports single-pose & multi-waypoint gallery dolly sweeps) ---
   const tourRuntimeRef = useRef<{
     stopIdx: number;
+    waypointIdx: number;
     phase: 'fly' | 'hold';
     elapsed: number;
     initialized: boolean;
-  }>({ stopIdx: -1, phase: 'fly', elapsed: 0, initialized: false });
+  }>({ stopIdx: -1, waypointIdx: 0, phase: 'fly', elapsed: 0, initialized: false });
+
+  useEffect(() => {
+    if (!tourActive) {
+      setActiveTourSubLabel(null);
+    }
+  }, [tourActive]);
 
   useEffect(() => {
     if (!tourPlaying || DEFAULT_TOUR_STOPS.length === 0) {
       tourRuntimeRef.current.initialized = false;
+      const stop = DEFAULT_TOUR_STOPS[tourStopIndex];
+      setActiveTourSubLabel(
+        tourActive && stop?.waypoints?.length ? stop.waypoints[0].label ?? null : null
+      );
       return;
     }
     const ctrl = controlsRef.current;
-    const clampedIdx = ((tourStopIndex % DEFAULT_TOUR_STOPS.length) + DEFAULT_TOUR_STOPS.length) % DEFAULT_TOUR_STOPS.length;
+    const clampedIdx =
+      ((tourStopIndex % DEFAULT_TOUR_STOPS.length) + DEFAULT_TOUR_STOPS.length) %
+      DEFAULT_TOUR_STOPS.length;
     if (tourRuntimeRef.current.initialized && tourRuntimeRef.current.stopIdx === clampedIdx) {
       return;
     }
+    const targetStop = DEFAULT_TOUR_STOPS[clampedIdx];
+    const firstLeg = targetStop.waypoints?.[0] ?? targetStop;
     if (ctrl) {
       ctrl.getPosition(_tourStartPos);
       ctrl.getTarget(_tourStartTarget);
     } else {
-      _tourStartPos.set(...DEFAULT_TOUR_STOPS[clampedIdx].position);
-      _tourStartTarget.set(...DEFAULT_TOUR_STOPS[clampedIdx].target);
+      _tourStartPos.set(...firstLeg.position);
+      _tourStartTarget.set(...firstLeg.target);
     }
-    const targetStop = DEFAULT_TOUR_STOPS[clampedIdx];
-    _tourGoalPos.set(...targetStop.position);
-    _tourGoalTarget.set(...targetStop.target);
+    _tourGoalPos.set(...firstLeg.position);
+    _tourGoalTarget.set(...firstLeg.target);
+    setActiveTourSubLabel(targetStop.waypoints?.[0]?.label ?? null);
     tourRuntimeRef.current = {
       stopIdx: clampedIdx,
+      waypointIdx: 0,
       phase: 'fly',
       elapsed: 0,
       initialized: true,
     };
-  }, [tourPlaying, tourStopIndex]);
+  }, [tourActive, tourPlaying, tourStopIndex]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -395,9 +459,12 @@ const Experience: React.FC<ExperienceProps> = ({
     rt.elapsed += dt;
 
     const stop = DEFAULT_TOUR_STOPS[rt.stopIdx] ?? DEFAULT_TOUR_STOPS[0];
+    const waypoints = stop.waypoints;
+    const hasWaypoints = Boolean(waypoints && waypoints.length > 0);
+    const activeLeg = hasWaypoints ? waypoints![rt.waypointIdx] ?? waypoints![0] : stop;
 
     if (rt.phase === 'fly') {
-      const dur = Math.max(0.25, stop.duration);
+      const dur = Math.max(0.25, activeLeg.duration);
       const u = smootherstep(rt.elapsed / dur);
       _tourLerpPos.lerpVectors(_tourStartPos, _tourGoalPos, u);
       _tourLerpTarget.lerpVectors(_tourStartTarget, _tourGoalTarget, u);
@@ -418,8 +485,8 @@ const Experience: React.FC<ExperienceProps> = ({
       return;
     }
 
-    const holdDur = Math.max(0, stop.hold);
-    if (stop.orbitSpeed !== 0) {
+    const holdDur = Math.max(0, activeLeg.hold);
+    if (!hasWaypoints && stop.orbitSpeed !== 0) {
       const angleRad = ((stop.orbitSpeed * Math.PI) / 180) * rt.elapsed;
       const cosA = Math.cos(angleRad);
       const sinA = Math.sin(angleRad);
@@ -442,6 +509,21 @@ const Experience: React.FC<ExperienceProps> = ({
     }
 
     if (rt.elapsed >= holdDur) {
+      // Advance to next waypoint inside multi-leg stops (e.g. Galería Cyber-Renaissance 17 paintings)
+      if (hasWaypoints && rt.waypointIdx < waypoints!.length - 1) {
+        const nextWpIdx = rt.waypointIdx + 1;
+        const nextLeg = waypoints![nextWpIdx];
+        controlsRef.current.getPosition(_tourStartPos);
+        controlsRef.current.getTarget(_tourStartTarget);
+        _tourGoalPos.set(...nextLeg.position);
+        _tourGoalTarget.set(...nextLeg.target);
+        rt.waypointIdx = nextWpIdx;
+        rt.phase = 'fly';
+        rt.elapsed = 0;
+        setActiveTourSubLabel(nextLeg.label ?? null);
+        return;
+      }
+
       const isLast = rt.stopIdx >= DEFAULT_TOUR_STOPS.length - 1;
       if (isLast && !tourLoop) {
         onTourPlayingChange(false);
@@ -451,11 +533,14 @@ const Experience: React.FC<ExperienceProps> = ({
       controlsRef.current.getPosition(_tourStartPos);
       controlsRef.current.getTarget(_tourStartTarget);
       const nextStop = DEFAULT_TOUR_STOPS[nextIdx];
-      _tourGoalPos.set(...nextStop.position);
-      _tourGoalTarget.set(...nextStop.target);
+      const nextFirstLeg = nextStop.waypoints?.[0] ?? nextStop;
+      _tourGoalPos.set(...nextFirstLeg.position);
+      _tourGoalTarget.set(...nextFirstLeg.target);
       rt.stopIdx = nextIdx;
+      rt.waypointIdx = 0;
       rt.phase = 'fly';
       rt.elapsed = 0;
+      setActiveTourSubLabel(nextStop.waypoints?.[0]?.label ?? null);
       onTourStopChange(nextIdx);
     }
   });
@@ -624,6 +709,14 @@ const Experience: React.FC<ExperienceProps> = ({
       <InteractiveNotebookBooks
         selectedBookId={selectedBookId}
         onSelectBook={onSelectBook}
+        visible={glbLibraryLoaded}
+      />
+
+      {/* Unified 10-painting Cyber-Renaissance museum gallery distributed across unobstructed walls */}
+      <CustomGalleryFrames
+        assignments={galleryAssignments}
+        selectedArtworkId={selectedArtworkId}
+        onSelectArtwork={onSelectArtwork}
         visible={glbLibraryLoaded}
       />
 

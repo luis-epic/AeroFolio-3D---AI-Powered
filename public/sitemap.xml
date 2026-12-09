@@ -3,11 +3,24 @@
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://aerofolio-3d.vercel.app/</loc>
+    <lastmod>2026-12-09</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://aerofolio-3d.vercel.app/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://aerofolio-3d.vercel.app/?lang=es"/>
     <xhtml:link rel="alternate" hreflang="zh" href="https://aerofolio-3d.vercel.app/?lang=zh"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://aerofolio-3d.vercel.app/"/>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://aerofolio-3d.vercel.app/llms.txt</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://aerofolio-3d.vercel.app/llms-full.txt</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
   </url>
 </urlset>

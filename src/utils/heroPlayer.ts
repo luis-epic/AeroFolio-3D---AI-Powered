@@ -34,7 +34,11 @@ export async function loadFullHeroVideoBlob(
   }
 
   const task = (async () => {
-    const response = await fetch(url, { credentials: 'same-origin' });
+    const fetchOpts: RequestInit & { priority?: 'high' | 'low' | 'auto' } = {
+      credentials: 'same-origin',
+      priority: 'high',
+    };
+    const response = await fetch(url, fetchOpts);
     if (!response.ok) {
       throw new Error(`Failed to fetch hero video (${response.status})`);
     }

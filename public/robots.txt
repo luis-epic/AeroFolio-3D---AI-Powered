@@ -1,7 +1,10 @@
 User-agent: *
 Allow: /
 
-# Explicitly welcome AI search & retrieval engines (GEO)
+# Explicitly welcome AI search, citation, and retrieval crawlers (GEO)
+User-agent: GPTBot
+Allow: /
+
 User-agent: OAI-SearchBot
 Allow: /
 
@@ -14,10 +17,17 @@ Allow: /
 User-agent: ClaudeBot
 Allow: /
 
+User-agent: Claude-Web
+Allow: /
+
 User-agent: Google-Extended
 Allow: /
 
 User-agent: Applebot-Extended
 Allow: /
 
+User-agent: Amazonbot
+Allow: /
+
+# Machine-readable GEO dossiers: /llms.txt and /llms-full.txt
 Sitemap: https://aerofolio-3d.vercel.app/sitemap.xml
