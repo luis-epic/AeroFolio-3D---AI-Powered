@@ -29,9 +29,9 @@ export const CAMERA_POSITIONS: Record<Section, CameraTarget> = {
 
 // Paths are relative because `vite.config.ts` builds with `base: './'`.
 export const HERO_MEDIA = {
-  mp4: './hero/hero.mp4',
-  mp4Hd: './hero/hero-hd.mp4',
-  mp4Mobile: './hero/hero-mobile.mp4',
+  mp4: './hero/hero.mp4?v=2',
+  mp4Hd: './hero/hero-hd.mp4?v=2',
+  mp4Mobile: './hero/hero-mobile.mp4?v=2',
   poster: './hero/hero-poster.jpg',
   still: './hero/hero-still.jpg',
   hasAudio: true,
@@ -43,7 +43,7 @@ export const HERO_SPLIT_QUERY = '(min-width: 768px) and (min-aspect-ratio: 5/4)'
 export const MOCK_PROJECTS: ProjectData[] = [
   {
     id: 0,
-    title: "AeroFolio 3D",
+    title: "Codex Studio",
     tech: "R3F, Gemini AI, TypeScript, Next.js",
     description: "An immersive spatial web experience merging 3D interactivity with Generative AI. Features a physics-based environment and LLM-powered voice assistant.",
     link: "https://aerofolio-3d.vercel.app"

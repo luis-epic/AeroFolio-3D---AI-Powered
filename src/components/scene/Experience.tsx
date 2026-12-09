@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { Box3, PerspectiveCamera, Vector3 } from 'three';
 import { CameraControls, Environment, Lightformer, AdaptiveEvents } from '@react-three/drei';
 import CameraControlsImpl from 'camera-controls';
 import { Laptop, Brain, Smartphone, TechOrbit, ResumePaper, CoffeeMug } from './SceneElements';
@@ -22,6 +22,7 @@ import {
   type CameraPose,
 } from '../../utils/cameraTourStore';
 import { NOTEBOOK_VAULT } from '../../data/knowledgeVault';
+import { CERTIFICATES_BOOK_ID } from '../../data/certificates';
 import InteractiveNotebookBooks, {
   getNotebookBookTransform,
   LIBRARY_SHELF_CAMERA,
@@ -82,6 +83,34 @@ const _tourGoalTarget = new Vector3();
 const _tourLerpPos = new Vector3();
 const _tourLerpTarget = new Vector3();
 const _orbitOffset = new Vector3();
+
+// Keeps camera position & target comfortably inside the 3D studio so scrolling/panning
+// never leaves the room or shrinks the stations out of clear view.
+const ROOM_CAMERA_BOUNDS = new Box3(
+  new Vector3(-7.5, 0.8, -11.5),
+  new Vector3(7.5, 9.2, 13.0)
+);
+
+const getSectionMaxDistance = (
+  section: Section,
+  hasSelectedBook: boolean,
+  isMobile: boolean
+): number => {
+  if (hasSelectedBook) return isMobile ? 5.5 : 4.8;
+  switch (section) {
+    case 'home':
+      return isMobile ? 16.0 : 14.5;
+    case 'library':
+      return isMobile ? 14.8 : 13.5;
+    case 'projects':
+      return isMobile ? 9.5 : 8.2;
+    case 'about':
+    case 'contact':
+      return isMobile ? 10.5 : 9.2;
+    default:
+      return 14.5;
+  }
+};
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const smootherstep = (t: number) => {
@@ -178,14 +207,18 @@ const Experience: React.FC<ExperienceProps> = ({
   const [introFinished, setIntroFinished] = useState(false);
 
   useEffect(() => {
-    if (controlsRef.current) {
-      controlsRef.current.maxPolarAngle = Math.PI / 2;
-      controlsRef.current.minDistance = 1.0;
-      controlsRef.current.maxDistance = 1000;
-      controlsRef.current.touches.one = CameraControlsImpl.ACTION.TOUCH_ROTATE;
-      controlsRef.current.touches.two = CameraControlsImpl.ACTION.TOUCH_DOLLY_TRUCK;
-    }
-  }, []);
+    const ctrl = controlsRef.current;
+    if (!ctrl) return;
+    ctrl.minPolarAngle = 0.28;
+    ctrl.maxPolarAngle = Math.PI / 2 - 0.03;
+    ctrl.minDistance = 1.6;
+    ctrl.maxDistance = getSectionMaxDistance(activeSection, selectedBookId !== null, isMobile);
+    ctrl.dollySpeed = 0.7;
+    ctrl.boundaryEnclosesCamera = true;
+    ctrl.setBoundary(ROOM_CAMERA_BOUNDS);
+    ctrl.touches.one = CameraControlsImpl.ACTION.TOUCH_ROTATE;
+    ctrl.touches.two = CameraControlsImpl.ACTION.TOUCH_DOLLY_TRUCK;
+  }, [activeSection, selectedBookId, isMobile]);
 
   useEffect(() => {
     cameraBridgeRef.current = {
@@ -257,7 +290,7 @@ const Experience: React.FC<ExperienceProps> = ({
   useEffect(() => {
     if (!controlsRef.current || introFinished || tourActive) return;
 
-    controlsRef.current.setPosition(0, 14, 18, false);
+    controlsRef.current.setPosition(0, 8.2, 11.8, false);
     if (!appReady) return;
 
     const { position, target } = getCameraConfig('home', isMobile);
@@ -273,7 +306,10 @@ const Experience: React.FC<ExperienceProps> = ({
     if (!controlsRef.current || !introFinished || tourActive) return;
 
     if (selectedBookId) {
-      const idx = NOTEBOOK_VAULT.findIndex((b) => b.id === selectedBookId);
+      const idx =
+        selectedBookId === CERTIFICATES_BOOK_ID
+          ? NOTEBOOK_VAULT.length
+          : NOTEBOOK_VAULT.findIndex((b) => b.id === selectedBookId);
       if (idx >= 0) {
         const slot = getNotebookBookTransform(idx);
         const [bx, by, bz] = slot.position;

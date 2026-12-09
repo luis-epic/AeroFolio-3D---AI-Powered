@@ -138,17 +138,21 @@ export const attachHeroVideo = (video: HTMLVideoElement): (() => void) => {
   };
 };
 
-// The mobile encode has no audio track, so sound always needs the full clip.
+// All hero encodes (mobile, desktop, HD) now carry full AAC audio tracks,
+// so keep the loaded in-memory Blob or clip intact instead of interrupting playback.
 export const switchToFullClip = (video: HTMLVideoElement): void => {
   if (video.dataset.clip === 'full') return;
   video.dataset.clip = 'full';
-  if (video.src.startsWith('blob:')) return;
+  if (video.src) return;
   video.src = video.dataset.hd === 'true' ? HERO_MEDIA.mp4Hd : HERO_MEDIA.mp4;
 };
 
 export const playHeroWithSound = (): boolean => {
   if (!element) return false;
   switchToFullClip(element);
+  if (!element.paused) {
+    element.pause();
+  }
   element.volume = getEffectiveHeroMediaVolume();
   element.muted = currentUiVolume <= 0;
   element.loop = false;

@@ -29,7 +29,7 @@ export const LIMITS = {
 
 export const PROJECTS_BRIEF = [
   {
-    name: 'AeroFolio 3D',
+    name: 'Codex Studio',
     summary:
       'Interactive 3D web portfolio combining a navigable virtual studio, holographic video presentation, and a voice-enabled AI guide.',
   },

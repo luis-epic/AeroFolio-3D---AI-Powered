@@ -11,14 +11,14 @@ import {
   subscribeGlbLoaderSettled,
 } from '../../utils/preDracoDecompressor';
 import SectionTitle3D from './SectionTitle3D';
-import cuadroThroneSageUrl from '../../assets/images/cuadro_throne_sage_1796787881968.jpg';
-import cuadroLeonardoUrl from '../../assets/images/cuadro_leonardo_portrait_1796787884352.jpg';
-import cuadroCreationHandsUrl from '../../assets/images/cuadro_creation_hands_1796787885077.jpg';
-import cuadroMeltingClocksUrl from '../../assets/images/cuadro_melting_clocks_1796787884484.jpg';
-import cuadroCubistPortraitUrl from '../../assets/images/cuadro_cubist_portrait_1796787887410.jpg';
-import cuadroMozartPortraitUrl from '../../assets/images/cuadro_mozart_portrait_1796787887470.jpg';
-import laptopCodexScreenUrl from '../../assets/images/laptop_codex_blueprint_1796790065548.jpg';
-import iphoneCreationScreenUrl from '../../assets/images/iphone_creation_spark_1796790069352.jpg';
+import cuadroThroneSageUrl from '../../assets/images/cuadro_throne_sage_1796787881968.webp';
+import cuadroLeonardoUrl from '../../assets/images/cuadro_leonardo_portrait_1796787884352.webp';
+import cuadroCreationHandsUrl from '../../assets/images/cuadro_creation_hands_1796787885077.webp';
+import cuadroMeltingClocksUrl from '../../assets/images/cuadro_melting_clocks_1796787884484.webp';
+import cuadroCubistPortraitUrl from '../../assets/images/cuadro_cubist_portrait_1796787887410.webp';
+import cuadroMozartPortraitUrl from '../../assets/images/cuadro_mozart_portrait_1796787887470.webp';
+import laptopCodexScreenUrl from '../../assets/images/laptop_codex_blueprint_1796790065548.webp';
+import iphoneCreationScreenUrl from '../../assets/images/iphone_creation_spark_1796790069352.webp';
 
 export { glbLoadingManager };
 
@@ -424,7 +424,7 @@ export const CenteredGlbLibrary: React.FC = () => {
     if (!prepared || prepared.hdPaintingSlots.length === 0) return;
 
     let cancelled = false;
-    const loader = new THREE.TextureLoader();
+    const loader = new THREE.TextureLoader(glbLoadingManager);
     const loadedTextures: THREE.Texture[] = [];
 
     for (const slot of prepared.hdPaintingSlots) {
@@ -721,7 +721,7 @@ export const GlbLaptopStation: React.FC<GlbLaptopStationProps> = ({
 
     if (prepared.screenMat) {
       const mat = prepared.screenMat;
-      const loader = new THREE.TextureLoader();
+      const loader = new THREE.TextureLoader(glbLoadingManager);
       loader.load(laptopCodexScreenUrl, (tex) => {
         if (cancelled) {
           tex.dispose();
@@ -879,7 +879,7 @@ export const GlbSmartphoneContact: React.FC<GlbSmartphoneContactProps> = ({
 
     if (prepared.screenMat) {
       const mat = prepared.screenMat;
-      const loader = new THREE.TextureLoader();
+      const loader = new THREE.TextureLoader(glbLoadingManager);
       loader.load(iphoneCreationScreenUrl, (tex) => {
         if (cancelled) {
           tex.dispose();

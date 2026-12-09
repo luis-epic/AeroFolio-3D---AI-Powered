@@ -46,6 +46,7 @@ const HeroVideo: React.FC<HeroVideoProps> = ({
   const readySentRef = useRef(false);
   const prefersReducedMotion = usePrefersReducedMotion();
   const isSplit = useMediaQuery(HERO_SPLIT_QUERY);
+  const isMobileViewport = useMediaQuery('(max-width: 767px)');
   const [failed, setFailed] = useState(false);
   const [userPaused, setUserPaused] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -54,14 +55,17 @@ const HeroVideo: React.FC<HeroVideoProps> = ({
   const notifyMediaReady = () => {
     if (readySentRef.current) return;
     readySentRef.current = true;
+    onLoadProgressRef.current?.(100);
     onMediaReadyRef.current?.();
   };
 
   // Asking for sound is an explicit request to play, so it overrides the still.
   const showStill = failed || ((prefersReducedMotion || prefersSaveData()) && !soundOn);
 
-  // Download 100% of the HD video into memory before starting playback so it plays
-  // seamlessly without buffering stalls and already includes audio on all devices.
+  const targetVideoUrl = isMobileViewport ? HERO_MEDIA.mp4Mobile : HERO_MEDIA.mp4;
+
+  // Download 100% of the optimized MP4 (1.3 MB mobile / 2.1 MB desktop, both with full audio)
+  // into memory before revealing Quick View so playback never buffers or stutters.
   useEffect(() => {
     if (showStill) {
       onPlayingChangeRef.current?.(false);
@@ -71,11 +75,17 @@ const HeroVideo: React.FC<HeroVideoProps> = ({
     let cancelled = false;
     setFullyLoadedSrc(null);
     readySentRef.current = false;
-    onLoadProgressRef.current?.(8);
+    onLoadProgressRef.current?.(10);
 
-    loadFullHeroVideoBlob(HERO_MEDIA.mp4Hd, (pct) => {
+    const fallbackTimer = window.setTimeout(() => {
       if (!cancelled) {
-        onLoadProgressRef.current?.(Math.max(10, pct));
+        notifyMediaReady();
+      }
+    }, 12000);
+
+    loadFullHeroVideoBlob(targetVideoUrl, (pct) => {
+      if (!cancelled) {
+        onLoadProgressRef.current?.(Math.max(12, Math.min(96, pct)));
       }
     })
       .then((blobUrl) => {
@@ -85,20 +95,19 @@ const HeroVideo: React.FC<HeroVideoProps> = ({
       })
       .catch(() => {
         if (!cancelled) {
-          // Graceful network fallback if Blob streaming is blocked
-          setFullyLoadedSrc(HERO_MEDIA.mp4Hd);
+          setFullyLoadedSrc(targetVideoUrl);
         }
       });
 
     return () => {
       cancelled = true;
+      window.clearTimeout(fallbackTimer);
     };
-  }, [showStill]);
+  }, [showStill, targetVideoUrl]);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !fullyLoadedSrc) return;
-    video.dataset.hd = 'true';
     video.dataset.clip = 'full';
     return attachHeroVideo(video);
   }, [showStill, fullyLoadedSrc]);
@@ -114,11 +123,31 @@ const HeroVideo: React.FC<HeroVideoProps> = ({
     video.muted = !soundOn || volume <= 0;
   }, [soundOn, volume, showStill, fullyLoadedSrc]);
 
+  const hasStartedOnceRef = useRef(false);
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !fullyLoadedSrc) return;
+    let startTimer: number | null = null;
+
+    const startPlayback = () => {
+      if (paused || userPaused || document.hidden || video.ended) return;
+      if (!hasStartedOnceRef.current) {
+        hasStartedOnceRef.current = true;
+        if (video.currentTime > 0.05) {
+          video.currentTime = 0;
+        }
+      }
+      video.play().catch(() => {
+        if (soundOn) onSoundEnd();
+      });
+    };
 
     const sync = () => {
+      if (startTimer !== null) {
+        window.clearTimeout(startTimer);
+        startTimer = null;
+      }
       if (paused || userPaused || document.hidden) {
         video.pause();
         onPlayingChangeRef.current?.(false);
@@ -128,14 +157,24 @@ const HeroVideo: React.FC<HeroVideoProps> = ({
         onPlayingChangeRef.current?.(false);
         return;
       }
-      video.play().catch(() => {
-        if (soundOn) onSoundEnd();
-      });
+      if (!hasStartedOnceRef.current) {
+        startTimer = window.setTimeout(() => {
+          startTimer = null;
+          startPlayback();
+        }, 120);
+        return;
+      }
+      startPlayback();
     };
 
     sync();
     document.addEventListener('visibilitychange', sync);
-    return () => document.removeEventListener('visibilitychange', sync);
+    return () => {
+      if (startTimer !== null) {
+        window.clearTimeout(startTimer);
+      }
+      document.removeEventListener('visibilitychange', sync);
+    };
   }, [paused, userPaused, showStill, fullyLoadedSrc, soundOn, onSoundEnd]);
 
   useEffect(() => {
@@ -233,6 +272,7 @@ const HeroVideo: React.FC<HeroVideoProps> = ({
                   src={fullyLoadedSrc}
                   poster={HERO_MEDIA.poster}
                   muted={!soundOn || volume <= 0}
+                  onCanPlay={notifyMediaReady}
                   onCanPlayThrough={notifyMediaReady}
                   onLoadedData={notifyMediaReady}
                   onPlay={() => {
@@ -321,6 +361,7 @@ const HeroVideo: React.FC<HeroVideoProps> = ({
                 src={fullyLoadedSrc}
                 poster={HERO_MEDIA.poster}
                 muted={!soundOn || volume <= 0}
+                onCanPlay={notifyMediaReady}
                 onCanPlayThrough={notifyMediaReady}
                 onLoadedData={notifyMediaReady}
                 onPlay={() => {

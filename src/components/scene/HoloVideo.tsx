@@ -18,10 +18,11 @@ import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 import {
   attachHeroVideo,
   getEffectiveHeroMediaVolume,
+  loadFullHeroVideoBlob,
   switchToFullClip,
   toMediaVolume,
 } from '../../utils/heroPlayer';
-import { claimPreloadedHeroVideo } from '../../utils/assetPreloader';
+import { getPreferredHeroVideoUrl } from '../../utils/assetPreloader';
 
 interface HoloVideoProps {
   paused: boolean;
@@ -190,6 +191,7 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
   const onMediaReadyRef = useRef(onMediaReady);
   onMediaReadyRef.current = onMediaReady;
   const [imageReady, setImageReady] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
   const readyNotifiedRef = useRef(false);
 
   // Shown until the first video frame decodes, and permanently for visitors who
@@ -227,63 +229,138 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
   );
 
   useEffect(() => {
-    if (showStill) return;
-
-    const clipKind: 'mobile' | 'full' = 'full';
-    const claimed = claimPreloadedHeroVideo(clipKind);
-
-    const element = claimed ? claimed.element : document.createElement('video');
-    if (!claimed) {
-      element.dataset.clip = clipKind;
-      element.src = HERO_MEDIA.mp4;
-      element.crossOrigin = 'anonymous';
-      element.muted = false;
-      // Plays once. When it ends the texture keeps the last frame, so the
-      // hologram rests on a final pose instead of starting over.
-      element.loop = false;
-      element.playsInline = true;
-      element.preload = 'auto';
+    if (showStill) {
+      setVideoReady(true);
+      return;
     }
+
+    let cancelled = false;
+    setVideoReady(false);
+
+    const videoUrl = getPreferredHeroVideoUrl();
+    const element = document.createElement('video');
+    element.dataset.clip = 'full';
+    element.crossOrigin = 'anonymous';
+    element.muted = false;
+    // Plays once. When it ends the texture keeps the last frame, so the
+    // hologram rests on a final pose instead of starting over.
+    element.loop = false;
+    element.playsInline = true;
+    element.setAttribute('playsinline', '');
+    element.setAttribute('webkit-playsinline', '');
+    element.disableRemotePlayback = true;
+    element.preload = 'auto';
     element.volume = getEffectiveHeroMediaVolume();
+
+    // Keep the video element attached to the DOM (1x1 off-visual) so browsers do not
+    // deprioritize hardware decoding or throttle requestVideoFrameCallback behind audio.
+    element.setAttribute('aria-hidden', 'true');
+    element.tabIndex = -1;
+    element.style.cssText =
+      'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.001;pointer-events:none;z-index:-1;';
+    document.body.appendChild(element);
 
     let texture: VideoTexture | null = null;
     let settled = false;
+    let rvfcHandle: number | null = null;
+
+    type VideoWithRvfc = HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: () => void) => number;
+      cancelVideoFrameCallback?: (handle: number) => void;
+    };
+    const rvfcVideo = element as VideoWithRvfc;
+
+    const scheduleVideoFrameSync = () => {
+      if (cancelled || typeof rvfcVideo.requestVideoFrameCallback !== 'function') return;
+      rvfcHandle = rvfcVideo.requestVideoFrameCallback(() => {
+        if (cancelled) return;
+        if (texture) {
+          texture.needsUpdate = true;
+        }
+        scheduleVideoFrameSync();
+      });
+    };
+
     const createTextureIfNeeded = () => {
-      if (texture) return;
+      if (texture || cancelled) return;
       texture = new VideoTexture(element);
       texture.colorSpace = SRGBColorSpace;
       texture.minFilter = LinearFilter;
       texture.magFilter = LinearFilter;
       texture.generateMipmaps = false;
       texture.anisotropy = 4;
+      texture.needsUpdate = true;
       setVideoTexture(texture);
+      scheduleVideoFrameSync();
     };
+
     const markReady = () => {
-      if (settled) return;
+      if (settled || cancelled) return;
       settled = true;
+      element.pause();
+      if (element.currentTime !== 0) {
+        try {
+          element.currentTime = 0;
+        } catch {
+          // Ignore seek errors before metadata stabilizes
+        }
+      }
       createTextureIfNeeded();
+      setVideoReady(true);
     };
 
-    element.addEventListener('loadeddata', markReady, { once: true });
-    element.addEventListener('canplay', markReady, { once: true });
+    const handleError = () => {
+      if (cancelled) return;
+      setVideoReady(true);
+    };
 
-    if (!claimed) {
-      element.load();
-    }
-    if (claimed?.alreadyReady || element.readyState >= 2) {
-      markReady();
-    }
+    element.addEventListener('canplaythrough', markReady, { once: true });
+    element.addEventListener('loadeddata', markReady, { once: true });
+    element.addEventListener('error', handleError, { once: true });
+
+    // Safety fallback if a device suspends background video decoding before first gesture
+    const fallbackTimer = window.setTimeout(() => {
+      if (!cancelled && !settled) {
+        if (element.readyState >= 2) {
+          createTextureIfNeeded();
+        }
+        setVideoReady(true);
+      }
+    }, 10000);
 
     setVideo(element);
     const detach = attachHeroVideo(element);
 
+    // Download 100% of the optimized zero-B-frame MP4 into RAM so WebGL VideoTexture never stalls
+    loadFullHeroVideoBlob(videoUrl)
+      .then((blobUrl) => {
+        if (cancelled) return;
+        element.src = blobUrl;
+        element.load();
+        if (element.readyState >= 2) {
+          markReady();
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        element.src = videoUrl;
+        element.load();
+      });
+
     return () => {
+      cancelled = true;
+      window.clearTimeout(fallbackTimer);
+      if (rvfcHandle !== null && typeof rvfcVideo.cancelVideoFrameCallback === 'function') {
+        rvfcVideo.cancelVideoFrameCallback(rvfcHandle);
+      }
       detach();
+      element.removeEventListener('canplaythrough', markReady);
       element.removeEventListener('loadeddata', markReady);
-      element.removeEventListener('canplay', markReady);
+      element.removeEventListener('error', handleError);
       element.pause();
       element.removeAttribute('src');
       element.load();
+      element.remove();
       texture?.dispose();
       setVideoTexture(null);
       setVideo(null);
@@ -291,11 +368,11 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
   }, [showStill]);
 
   useEffect(() => {
-    if (imageReady && !readyNotifiedRef.current) {
+    if (imageReady && (showStill || videoReady) && !readyNotifiedRef.current) {
       readyNotifiedRef.current = true;
       onMediaReadyRef.current?.();
     }
-  }, [imageReady]);
+  }, [imageReady, videoReady, showStill]);
 
   // The restart with sound happens in the click (see utils/heroPlayer).
   useEffect(() => {
@@ -311,17 +388,21 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
     return () => video.removeEventListener('ended', onEnded);
   }, [video, onEnded]);
 
-  useEffect(() => {
-    if (!video) return;
+  const hasStartedOnceRef = useRef(false);
+  const lastUploadedTimeRef = useRef(-1);
 
-    const sync = () => {
-      if (paused || document.hidden) {
-        video.pause();
-        return;
+  useEffect(() => {
+    if (!video || !videoReady) return;
+    let startTimer: number | null = null;
+
+    const startPlayback = () => {
+      if (paused || document.hidden || video.ended || !video.paused) return;
+      if (!hasStartedOnceRef.current) {
+        hasStartedOnceRef.current = true;
+        if (video.currentTime > 0.05) {
+          video.currentTime = 0;
+        }
       }
-      // play() on a finished clip would start it over; only an explicit
-      // replay (utils/heroPlayer) does that.
-      if (video.ended || !video.paused) return;
       // Autoplay can be refused (e.g. iOS low power mode); the poster stays
       // visible. If it was refused because of the sound, fall back to muted.
       video.play().catch(() => {
@@ -329,22 +410,51 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
       });
     };
 
+    const sync = () => {
+      if (startTimer !== null) {
+        window.clearTimeout(startTimer);
+        startTimer = null;
+      }
+      if (paused || document.hidden) {
+        video.pause();
+        return;
+      }
+      if (video.ended || !video.paused) return;
+
+      // On first reveal after the loading curtain lifts, let the initial WebGL frame settle
+      // briefly (~160ms) so GPU shader warm-up never causes audio to run ahead of frame 0.
+      if (!hasStartedOnceRef.current) {
+        startTimer = window.setTimeout(() => {
+          startTimer = null;
+          startPlayback();
+        }, 160);
+        return;
+      }
+
+      startPlayback();
+    };
+
     sync();
     document.addEventListener('visibilitychange', sync);
-    return () => document.removeEventListener('visibilitychange', sync);
-  }, [video, paused, soundOn, onSoundEnd]);
+    return () => {
+      if (startTimer !== null) {
+        window.clearTimeout(startTimer);
+      }
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [video, videoReady, paused, soundOn, onSoundEnd]);
 
   // These keep the projection alive while the picture itself is frozen.
   useFrame((state) => {
-    const picture = pictureRef.current;
-    if (prefersReducedMotion) {
-      picture?.scale.setY(1);
-      return;
+    if (videoTexture && video && !video.paused && video.readyState >= 2) {
+      if (video.currentTime !== lastUploadedTimeRef.current) {
+        lastUploadedTimeRef.current = video.currentTime;
+        videoTexture.needsUpdate = true;
+      }
     }
-    const t = state.clock.getElapsedTime();
 
-    // The picture unfolds from a line when the projector switches on.
-    if (picture) picture.scale.y += (1 - picture.scale.y) * 0.08;
+    if (prefersReducedMotion) return;
+    const t = state.clock.getElapsedTime();
 
     if (ringRef.current) ringRef.current.rotation.z = t * 0.2;
 

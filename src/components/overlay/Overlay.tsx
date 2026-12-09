@@ -10,12 +10,17 @@ import Hero from './Hero';
 import Navigation from './Navigation';
 import TopControls from './TopControls';
 
+import { CERTIFICATES_BOOK_ID } from '../../data/certificates';
+
 const Projects = lazy(() => import('./Projects').then((m) => ({ default: m.Projects })));
 const LibraryModal = lazy(() =>
   import('./LibraryModal').then((m) => ({ default: m.LibraryModal }))
 );
 const InteractiveBookReader = lazy(() =>
   import('./InteractiveBookReader').then((m) => ({ default: m.InteractiveBookReader }))
+);
+const CertificatesBookReader = lazy(() =>
+  import('./CertificatesBookReader').then((m) => ({ default: m.CertificatesBookReader }))
 );
 const AboutChatPanel = lazy(() => import('./AboutChatPanel'));
 const ContactPanel = lazy(() => import('./ContactPanel'));
@@ -201,15 +206,23 @@ const Overlay: React.FC<OverlayProps> = ({
         hidden={(tour.active && !liteMode) || library.selectedBookId !== null}
       />
 
-      {/* Immersive Open-Book Reader Overlay */}
+      {/* Immersive Open-Book Reader Overlay (Vol. I–V NotebookLM or Vol. VI Certifications Codex) */}
       {library.selectedBookId && (
         <Suspense fallback={null}>
-          <InteractiveBookReader
-            bookId={library.selectedBookId}
-            onSelectBook={library.onSelectBook}
-            onClose={library.onCloseBook}
-            onAskAI={handleAskAIFromLibrary}
-          />
+          {library.selectedBookId === CERTIFICATES_BOOK_ID ? (
+            <CertificatesBookReader
+              onSelectBook={library.onSelectBook}
+              onClose={library.onCloseBook}
+              onAskAI={handleAskAIFromLibrary}
+            />
+          ) : (
+            <InteractiveBookReader
+              bookId={library.selectedBookId}
+              onSelectBook={library.onSelectBook}
+              onClose={library.onCloseBook}
+              onAskAI={handleAskAIFromLibrary}
+            />
+          )}
         </Suspense>
       )}
 
@@ -271,6 +284,7 @@ const Overlay: React.FC<OverlayProps> = ({
                   pendingPrompt={pendingAiPrompt}
                   onConsumePendingPrompt={() => setPendingAiPrompt(null)}
                   onOpenLibrary={() => setActiveSection('library')}
+                  onOpenCertificates={() => library.onSelectBook(CERTIFICATES_BOOK_ID)}
                 />
               </Suspense>
             )}

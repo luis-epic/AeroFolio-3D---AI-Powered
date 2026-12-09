@@ -199,62 +199,66 @@ const AppContent: React.FC = () => {
         liteMode={liteMode}
       />
 
-      {/* Subtle cinema vignette frame */}
-      <div className="vignette pointer-events-none" />
+      {/* Keep all UI and visuals concealed behind the loading curtain until fully loaded */}
+      <div
+        aria-hidden={!appReady}
+        className={`relative h-full w-full transition-opacity duration-500 ease-out ${
+          appReady ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+      >
+        {/* Subtle cinema vignette frame */}
+        <div className="vignette pointer-events-none" />
 
-      <Overlay
-        activeSection={activeSection}
-        onClose={handleCloseOverlay}
-        setActiveSection={handleNavigateOverlay}
-        library={libraryController}
-        audio={audioController}
-        tour={tourController}
-        liteMode={liteMode}
-        onToggleLiteMode={toggleLiteMode}
-      />
+        <Overlay
+          activeSection={activeSection}
+          onClose={handleCloseOverlay}
+          setActiveSection={handleNavigateOverlay}
+          library={libraryController}
+          audio={audioController}
+          tour={tourController}
+          liteMode={liteMode}
+          onToggleLiteMode={toggleLiteMode}
+        />
 
-      <div className="absolute inset-0 z-0">
-        {liteMode ? (
-          heroVideo
-        ) : (
-          <ErrorBoundary fallback={heroVideo}>
-            <Suspense
-              fallback={
-                <div
-                  aria-hidden="true"
-                  className="h-full w-full"
-                  style={{
-                    backgroundImage:
-                      'radial-gradient(circle at 68% 42%, rgba(0, 229, 255, 0.14), transparent 48%), linear-gradient(180deg, #02050d 0%, #071124 100%)',
-                  }}
+        <div className="absolute inset-0 z-0">
+          {liteMode ? (
+            heroVideo
+          ) : (
+            <ErrorBoundary fallback={heroVideo}>
+              <Suspense
+                fallback={
+                  <div
+                    aria-hidden="true"
+                    className="h-full w-full bg-[#02050d]"
+                  />
+                }
+              >
+                <Scene
+                  activeSection={activeSection}
+                  setActiveSection={handleNavigateScene}
+                  selectedBookId={selectedBookId}
+                  onSelectBook={handleSelectBook}
+                  labels={t.labels}
+                  videoPaused={videoPaused}
+                  soundOn={audioController.soundOn}
+                  volume={audioController.volume}
+                  onSoundEnd={stopSound}
+                  onVideoEnded={handleVideoEnded}
+                  cameraBridgeRef={cameraBridgeRef}
+                  tourActive={tourController.active}
+                  tourPlaying={tourController.playing}
+                  tourLoop={tourController.loop}
+                  tourStopIndex={tourController.stopIndex}
+                  onTourStopChange={setTourStopIndex}
+                  onTourPlayingChange={setTourPlaying}
+                  appReady={appReady}
+                  onLoadProgress={handleLoadProgress}
+                  onSceneReady={handleSceneReady}
                 />
-              }
-            >
-              <Scene
-                activeSection={activeSection}
-                setActiveSection={handleNavigateScene}
-                selectedBookId={selectedBookId}
-                onSelectBook={handleSelectBook}
-                labels={t.labels}
-                videoPaused={videoPaused}
-                soundOn={audioController.soundOn}
-                volume={audioController.volume}
-                onSoundEnd={stopSound}
-                onVideoEnded={handleVideoEnded}
-                cameraBridgeRef={cameraBridgeRef}
-                tourActive={tourController.active}
-                tourPlaying={tourController.playing}
-                tourLoop={tourController.loop}
-                tourStopIndex={tourController.stopIndex}
-                onTourStopChange={setTourStopIndex}
-                onTourPlayingChange={setTourPlaying}
-                appReady={appReady}
-                onLoadProgress={handleLoadProgress}
-                onSceneReady={handleSceneReady}
-              />
-            </Suspense>
-          </ErrorBoundary>
-        )}
+              </Suspense>
+            </ErrorBoundary>
+          )}
+        </div>
       </div>
     </div>
   );

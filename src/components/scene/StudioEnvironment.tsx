@@ -74,11 +74,11 @@ const StudioEnvironment: React.FC = () => {
       <Stars
         radius={48}
         depth={28}
-        count={450}
+        count={240}
         factor={3.5}
         saturation={0.7}
         fade
-        speed={0.5}
+        speed={0.45}
       />
 
       {/* 3. Infinite Cyber Floor Grid (Perspective & Depth) */}
@@ -182,14 +182,14 @@ const StudioEnvironment: React.FC = () => {
       </group>
 
       {/* 6. Subtle, slow-moving ambient floating dust particle system */}
-      <FloatingDust count={180} color="#7dd3fc" opacity={0.38} size={0.18} />
+      <FloatingDust count={100} color="#7dd3fc" opacity={0.38} size={0.18} />
 
       {/* 7. Ambient Floating Cyber Motes for Parallax Depth */}
       <Sparkles
         position={[0, 3.5, -1]}
         scale={[26, 11, 26]}
-        count={35}
-        speed={0.4}
+        count={22}
+        speed={0.35}
         color="#38bdf8"
         size={2.4}
         opacity={0.32}

@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { NOTEBOOK_VAULT, type NotebookEntry } from '../../data/knowledgeVault';
+import { CERTIFICATES_BOOK_ID, CERTIFICATIONS_VOLUME_META } from '../../data/certificates';
 import { useLanguage } from '../../contexts/LanguageContext';
 import {
   duckAmbient,
@@ -546,6 +547,26 @@ export const InteractiveBookReader: React.FC<InteractiveBookReaderProps> = ({
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => {
+                playPageTurnSound();
+                stopNarration();
+                onSelectBook(CERTIFICATES_BOOK_ID);
+              }}
+              onMouseEnter={playHoverSound}
+              title={CERTIFICATIONS_VOLUME_META.title[language]}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-slate-400 whitespace-nowrap transition-colors duration-150 hover:bg-[#e5b96f]/12 hover:text-[#f5d59b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e5b96f]"
+            >
+              <span className="text-[#e5b96f]">{CERTIFICATIONS_VOLUME_META.volumeNumber}</span>
+              <span className="hidden lg:inline">
+                {language === 'es'
+                  ? 'Certificaciones'
+                  : language === 'zh'
+                    ? '专业认证'
+                    : 'Certifications'}
+              </span>
+            </button>
           </div>
 
           {/* Previous / Next Page Turn */}

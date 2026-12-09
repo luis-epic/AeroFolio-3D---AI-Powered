@@ -15,7 +15,7 @@
 - **Full-Stack & Data Infrastructure:** Node.js, FastAPI, Python, PostgreSQL, Supabase (Row Level Security), WebSockets.
 
 ## Featured Production Systems
-- **AeroFolio 3D:** Spatial 3D portfolio merging WebGL with a Gemini-powered Neural Assistant capable of toggling between grounded NotebookLM knowledge-base retrieval and open general AI reasoning.
+- **Codex Studio:** Spatial 3D portfolio merging WebGL with a Gemini-powered Neural Assistant capable of toggling between grounded NotebookLM knowledge-base retrieval and open general AI reasoning.
 - **Neural Vision Edge:** Serverless edge computer vision architecture performing 60 FPS object detection on IoT devices using custom quantization pipelines.
 - **EcoData Geospatial:** High-throughput telemetry dashboard rendering millions of real-time climate points via WebGL instancing and WebSockets.
 - **CryptoSentinel DeFi:** Automated smart contract security auditor predicting liquidity exploits from historical on-chain data.

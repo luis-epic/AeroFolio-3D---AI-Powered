@@ -31,18 +31,18 @@ const PostProcessingRig: React.FC<{ isSoftwareGl: boolean; lowPerf: boolean }> =
   const screenWidth = useThree((state) => state.size.width);
   const isMobile = screenWidth < 768;
 
-  // Skip post-processing multi-pass composer on software WebGL
-  if (isSoftwareGl) return null;
+  // Skip multi-pass post-processing composer on software WebGL, low-perf devices, or phones
+  if (isSoftwareGl || lowPerf || isMobile) return null;
 
   return (
     <EffectComposer enableNormalPass={false} multisampling={0}>
       {/* Selective HDR Bloom makes cyber neons & LED fixtures glow without blurring normal textures */}
       <Bloom
-        luminanceThreshold={1.05}
+        luminanceThreshold={1.08}
         luminanceSmoothing={0.28}
         mipmapBlur
-        intensity={lowPerf ? 0.42 : isMobile ? 0.48 : 0.78}
-        radius={0.58}
+        intensity={0.72}
+        radius={0.54}
       />
     </EffectComposer>
   );
@@ -123,6 +123,17 @@ const LoadCoordinator: React.FC<LoadCoordinatorProps> = ({
     }
   }, [glbsDone]);
 
+  // Failsafe so slow or flaky connections never leave the full-screen loader stuck
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (readyFiredRef.current) return;
+      readyFiredRef.current = true;
+      onProgressRef.current(100, 'ready');
+      onReadyRef.current();
+    }, 14000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   useEffect(() => {
     if (readyFiredRef.current) return;
 
@@ -145,16 +156,22 @@ const LoadCoordinator: React.FC<LoadCoordinatorProps> = ({
 
     onProgressRef.current(98, 'video');
     let cancelled = false;
-    const rafId = window.requestAnimationFrame(() => {
+    let raf2 = 0;
+    // Wait two painted frames behind the opaque curtain so initial WebGL shaders compile smoothly
+    const raf1 = window.requestAnimationFrame(() => {
       if (cancelled || readyFiredRef.current) return;
-      readyFiredRef.current = true;
-      onProgressRef.current(100, 'ready');
-      onReadyRef.current();
+      raf2 = window.requestAnimationFrame(() => {
+        if (cancelled || readyFiredRef.current) return;
+        readyFiredRef.current = true;
+        onProgressRef.current(100, 'ready');
+        onReadyRef.current();
+      });
     });
 
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(rafId);
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
     };
   }, [glbsDone, glbLoaded, glbTotal, experienceMounted, managerActive, managerProgress, holoMediaReady]);
 
@@ -211,7 +228,9 @@ const Scene: React.FC<SceneProps> = ({
   const [contextLost, setContextLost] = useState(false);
   const [dpr, setDpr] = useState(() => {
     if (isSoftwareGl) return 1;
-    return typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 1.5) : 1.25;
+    if (typeof window === 'undefined') return 1.2;
+    const maxCap = window.innerWidth < 768 ? 1.2 : 1.35;
+    return Math.min(window.devicePixelRatio || 1, maxCap);
   });
   const [glbProgress, setGlbProgress] = useState({ loaded: 0, total: 4 });
   const [experienceMounted, setExperienceMounted] = useState(false);

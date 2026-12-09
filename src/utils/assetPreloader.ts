@@ -1,15 +1,15 @@
 import { HERO_MEDIA } from '../config/constants';
+import { loadFullHeroVideoBlob } from './heroPlayer';
 
 const DRACO_BASE = './draco/';
 
 let dracoWarmed = false;
-let heroVideoPreloadStarted = false;
-let heroVideoDeferredTimer: number | null = null;
-let preloadedVideo: HTMLVideoElement | null = null;
-let preloadedVideoClaimed = false;
-let preloadedClipKind: 'mobile' | 'full' | null = null;
-let preloadedVideoReady = false;
-const videoReadyListeners = new Set<() => void>();
+let heroBlobPrefetchStarted = false;
+
+export function getPreferredHeroVideoUrl(): string {
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+  return isMobile ? HERO_MEDIA.mp4Mobile : HERO_MEDIA.mp4;
+}
 
 /**
  * Warms the browser cache for the local self-hosted Draco WASM decoder + wrapper
@@ -23,85 +23,29 @@ export function prefetchDracoDecoder(): void {
 }
 
 /**
- * Starts buffering the hero video. In 3D mode this is deferred briefly so the
- * 5.4 MB MP4 does not compete for bandwidth with JS bundles, Draco WASM, and GLBs.
+ * Downloads 100% of the optimized hero MP4 into an in-memory Blob URL so both
+ * HoloVideo (3D) and HeroVideo (Quick View) play smoothly with zero stalling.
  */
-export function prefetchHeroVideo(preferHd = false): void {
-  if (heroVideoPreloadStarted || typeof document === 'undefined') return;
-  heroVideoPreloadStarted = true;
+export function prefetchHeroVideo(): void {
+  if (heroBlobPrefetchStarted || typeof window === 'undefined') return;
+  heroBlobPrefetchStarted = true;
 
-  if (heroVideoDeferredTimer !== null && typeof window !== 'undefined') {
-    window.clearTimeout(heroVideoDeferredTimer);
-    heroVideoDeferredTimer = null;
-  }
-
-  const prefersReduced =
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const saveData =
     typeof navigator !== 'undefined' &&
     Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
   if (prefersReduced || saveData) return;
 
-  const clipKind: 'mobile' | 'full' = 'full';
-  const el = document.createElement('video');
-  el.dataset.clip = clipKind;
-  el.src = preferHd ? HERO_MEDIA.mp4Hd : HERO_MEDIA.mp4;
-  el.crossOrigin = 'anonymous';
-  el.muted = false;
-  el.loop = false;
-  el.playsInline = true;
-  el.preload = 'auto';
-
-  const markReady = () => {
-    preloadedVideoReady = true;
-    videoReadyListeners.forEach((cb) => cb());
-    videoReadyListeners.clear();
-  };
-
-  el.addEventListener('loadeddata', markReady, { once: true });
-  el.addEventListener('canplay', markReady, { once: true });
-  el.addEventListener('error', markReady, { once: true });
-  el.load();
-
-  preloadedVideo = el;
-  preloadedClipKind = clipKind;
-  preloadedVideoClaimed = false;
+  void loadFullHeroVideoBlob(getPreferredHeroVideoUrl()).catch(() => undefined);
 }
 
 /**
- * Hands over the pre-buffered hero <video> element to HoloVideo so playback and
- * VideoTexture creation happen immediately without a second download.
- */
-export function claimPreloadedHeroVideo(expectedKind: 'mobile' | 'full'): {
-  element: HTMLVideoElement;
-  alreadyReady: boolean;
-} | null {
-  if (!preloadedVideo || preloadedVideoClaimed || preloadedClipKind !== expectedKind) {
-    return null;
-  }
-  preloadedVideoClaimed = true;
-  const element = preloadedVideo;
-  const alreadyReady = preloadedVideoReady || element.readyState >= 2;
-  preloadedVideo = null;
-  return { element, alreadyReady };
-}
-
-/**
- * Prioritizes critical 3D decoder assets at boot and defers the 5.4 MB hero video
- * until initial GLB/JS requests are underway, avoiding bandwidth contention.
+ * Starts critical 3D decoder warmup and full in-memory video Blob download
+ * in parallel right at boot so the entire site is 100% buffered before reveal.
  */
 export function startEarlyAssetPreload(liteMode: boolean): void {
-  if (liteMode) {
-    // Quick View downloads the full HD Blob directly in HeroVideo before playing
-    return;
+  if (!liteMode) {
+    prefetchDracoDecoder();
   }
-  prefetchDracoDecoder();
-
-  if (typeof window !== 'undefined' && !heroVideoPreloadStarted && heroVideoDeferredTimer === null) {
-    heroVideoDeferredTimer = window.setTimeout(() => {
-      heroVideoDeferredTimer = null;
-      prefetchHeroVideo();
-    }, 1200);
-  }
+  prefetchHeroVideo();
 }

@@ -23,7 +23,7 @@ export const TRANSLATIONS = {
       items: [
         {
           id: 0,
-          title: "AeroFolio 3D (This Site)",
+          title: "Codex Studio (This Site)",
           tech: "R3F, Gemini AI, TypeScript, Next.js",
           description: "An immersive spatial web experience merging 3D interactivity with Generative AI. Features a physics-based environment, LLM-powered voice assistant, and hybrid DOM/WebGL navigation. Optimized for performance.",
           link: "https://aerofolio-3d.vercel.app"
@@ -218,7 +218,7 @@ export const TRANSLATIONS = {
       items: [
         {
           id: 0,
-          title: "AeroFolio 3D (Esta Web)",
+          title: "Codex Studio (Esta Web)",
           tech: "R3F, Gemini AI, TypeScript, Next.js",
           description: "Experiencia web inmersiva que fusiona interactividad 3D con IA Generativa. Incluye entorno basado en físicas, asistente de voz potenciado por LLM y navegación híbrida DOM/WebGL. Altamente optimizado.",
           link: "https://aerofolio-3d.vercel.app"
@@ -413,7 +413,7 @@ export const TRANSLATIONS = {
       items: [
         {
           id: 0,
-          title: "AeroFolio 3D (本网站)",
+          title: "Codex Studio (本网站)",
           tech: "R3F, Gemini AI, TypeScript, Next.js",
           description: "融合 3D 交互与生成式 AI 的沉浸式空间网络体验。具有基于物理的环境、LLM 驱动的语音助手和混合 DOM/WebGL 导航。针对性能进行了深度优化。",
           link: "https://aerofolio-3d.vercel.app"

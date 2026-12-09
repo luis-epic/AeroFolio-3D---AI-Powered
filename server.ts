@@ -11,9 +11,16 @@ async function startServer(): Promise<void> {
   const app = express();
 
   app.disable('x-powered-by');
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (
+      req.path.startsWith('/models/') ||
+      req.path.startsWith('/draco/') ||
+      req.path.startsWith('/hero/')
+    ) {
+      res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+    }
     next();
   });
   app.use(express.json({ limit: '128kb' }));

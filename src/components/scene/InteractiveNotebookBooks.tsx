@@ -3,8 +3,42 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { NOTEBOOK_VAULT, type NotebookEntry } from '../../data/knowledgeVault';
+import { CERTIFICATIONS_VOLUME_META } from '../../data/certificates';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 import { playBookOpenSound, playHoverSound } from '../../utils/soundEngine';
+
+interface ShelfBookDescriptor {
+  id: string;
+  volumeNumber: string;
+  shortTitle: string;
+  category: string;
+  coverColor: string;
+  accentColor: string;
+  colophon: string;
+  isSpecialEdition?: boolean;
+}
+
+const SHELF_BOOKS: ShelfBookDescriptor[] = [
+  ...NOTEBOOK_VAULT.map((nb: NotebookEntry) => ({
+    id: nb.id,
+    volumeNumber: nb.volumeNumber,
+    shortTitle: nb.shortTitle,
+    category: nb.category,
+    coverColor: nb.coverColor,
+    accentColor: nb.accentColor,
+    colophon: 'NOTEBOOKLM ARCHIVE',
+  })),
+  {
+    id: CERTIFICATIONS_VOLUME_META.id,
+    volumeNumber: CERTIFICATIONS_VOLUME_META.volumeNumber,
+    shortTitle: CERTIFICATIONS_VOLUME_META.shortTitle,
+    category: CERTIFICATIONS_VOLUME_META.category.en,
+    coverColor: CERTIFICATIONS_VOLUME_META.coverColor,
+    accentColor: CERTIFICATIONS_VOLUME_META.accentColor,
+    colophon: 'VERIFIED CREDENTIALS',
+    isSpecialEdition: true,
+  },
+];
 
 // Shelved collector's hardcover dimensions matched to East-wall Bay 2 bookshelves
 // (regular GLB books are 0.257 deep × 0.368 tall × 0.081 thick inside 0.098 gaps).
@@ -27,7 +61,7 @@ export interface BookSlotTransform {
   outwardNormal: [number, number, number];
 }
 
-// Five unobstructed slots directly inside Bay 2 (z = -4.30..-2.77, facing -X toward the library center)
+// Six unobstructed slots directly inside Bay 2 (z = -4.30..-2.77, facing -X toward the library center)
 const SHELF_BOOK_SLOTS: readonly BookSlotTransform[] = [
   // Vol. I — Tier 4, Top-Left outer natural gap (-4.064..-3.966)
   { position: [SHELF_X_CENTER, TIER_4_FLOOR_Y + BOOK_H / 2, -4.015], rotationY: 0, outwardNormal: [-1, 0, 0] },
@@ -39,6 +73,8 @@ const SHELF_BOOK_SLOTS: readonly BookSlotTransform[] = [
   { position: [SHELF_X_CENTER, TIER_3_FLOOR_Y + BOOK_H / 2, -3.925], rotationY: 0, outwardNormal: [-1, 0, 0] },
   // Vol. V — Tier 3, Bottom-Right natural gap (-3.115..-3.017)
   { position: [SHELF_X_CENTER, TIER_3_FLOOR_Y + BOOK_H / 2, -3.066], rotationY: 0, outwardNormal: [-1, 0, 0] },
+  // Vol. VI — Tier 3, Center Collector's Certifications Codex (proud 0.015m so antique-gold spine stands out)
+  { position: [SHELF_X_CENTER - 0.015, TIER_3_FLOOR_Y + BOOK_H / 2, -3.5], rotationY: 0, outwardNormal: [-1, 0, 0] },
 ];
 
 export const LIBRARY_SHELF_CAMERA = {
@@ -61,7 +97,7 @@ export function getNotebookBookTransform(index: number): BookSlotTransform {
   return SHELF_BOOK_SLOTS[safeIdx];
 }
 
-function createFrontCoverTexture(entry: NotebookEntry, maxAnisotropy: number): THREE.CanvasTexture {
+function createFrontCoverTexture(entry: ShelfBookDescriptor, maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 704;
@@ -162,9 +198,9 @@ function createFrontCoverTexture(entry: NotebookEntry, maxAnisotropy: number): T
 
     // Bottom colophon
     ctx.fillStyle = entry.accentColor;
-    ctx.globalAlpha = 0.8;
+    ctx.globalAlpha = 0.85;
     ctx.font = '600 15px monospace';
-    ctx.fillText('NOTEBOOKLM ARCHIVE', 260, 622);
+    ctx.fillText(entry.colophon, 260, 622);
     ctx.globalAlpha = 1;
   }
 
@@ -175,7 +211,7 @@ function createFrontCoverTexture(entry: NotebookEntry, maxAnisotropy: number): T
   return texture;
 }
 
-function createSpineTexture(entry: NotebookEntry, maxAnisotropy: number): THREE.CanvasTexture {
+function createSpineTexture(entry: ShelfBookDescriptor, maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 160;
   canvas.height = 640;
@@ -238,7 +274,7 @@ function createSpineTexture(entry: NotebookEntry, maxAnisotropy: number): THREE.
   return texture;
 }
 
-function createInnerPageTexture(entry: NotebookEntry, maxAnisotropy: number): THREE.CanvasTexture {
+function createInnerPageTexture(entry: ShelfBookDescriptor, maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 352;
@@ -270,7 +306,7 @@ function createInnerPageTexture(entry: NotebookEntry, maxAnisotropy: number): TH
 }
 
 interface BookTomeProps {
-  entry: NotebookEntry;
+  entry: ShelfBookDescriptor;
   index: number;
   isSelected: boolean;
   isDimmed: boolean;
@@ -541,7 +577,7 @@ export const InteractiveNotebookBooks: React.FC<InteractiveNotebookBooksProps> =
         decay={1.8}
       />
 
-      {NOTEBOOK_VAULT.map((entry, index) => (
+      {SHELF_BOOKS.map((entry, index) => (
         <BookTome
           key={entry.id}
           entry={entry}

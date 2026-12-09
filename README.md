@@ -1,4 +1,4 @@
-# AeroFolio 3D — Spatial AI Engineering Portfolio
+# Codex Studio — Spatial AI Engineering Portfolio
 
 Interactive 3D spatial web portfolio for **Luis Martínez**, crafted in a **Cyber-Renaissance** obsidian, ice-cyan, amethyst, and antique-gold aesthetic. Built with **React 18**, **TypeScript**, **Three.js / React Three Fiber**, **Tailwind CSS v4**, and **Google Gemini** (`@google/genai`) with server-side conversational AI and neural voice narration.
 

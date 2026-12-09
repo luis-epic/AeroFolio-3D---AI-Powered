@@ -1,4 +1,5 @@
 import type { Language } from '../types/index.ts';
+import { buildCertificatesFallbackAnswer } from './certificates.ts';
 export type { Language };
 
 export interface BookChapter {
@@ -399,6 +400,20 @@ export const NOTEBOOK_VAULT: NotebookEntry[] = [
  */
 export function queryKnowledgeVault(query: string, language: Language = 'es'): string | null {
   const q = query.toLowerCase().trim();
+  if (
+    q.includes('certific') ||
+    q.includes('credencial') ||
+    q.includes('credential') ||
+    q.includes('diploma') ||
+    q.includes('badge') ||
+    q.includes('curso') ||
+    q.includes('formacion') ||
+    q.includes('formación') ||
+    q.includes('认证') ||
+    q.includes('证书')
+  ) {
+    return buildCertificatesFallbackAnswer(language);
+  }
   const tokens = q.split(/[\s,?.!¿¡;:]+/).filter((w) => w.length > 2);
 
   let bestMatch: NotebookEntry | null = null;

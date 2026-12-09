@@ -1,3 +1,4 @@
+import { CERTIFICATES_CATALOG } from '../../src/data/certificates.ts';
 import { NOTEBOOK_VAULT } from '../../src/data/knowledgeVault.ts';
 import type { ConversationTurn, Language } from '../../src/types/index.ts';
 import { LIMITS, PROJECTS_BRIEF } from '../config.ts';
@@ -64,6 +65,14 @@ export function normalizeConversationContents(
  */
 export function buildSystemInstruction(language: Language, knowledgeMode: boolean): string {
   const projectsContext = JSON.stringify(PROJECTS_BRIEF);
+  const certificationsContext = JSON.stringify(
+    CERTIFICATES_CATALOG.map((cert) => ({
+      title: cert.title,
+      issuer: cert.issuer,
+      year: cert.year,
+      summary: cert.summary[language] || cert.summary.en,
+    }))
+  );
   const notebookContext = knowledgeMode
     ? JSON.stringify(
         NOTEBOOK_VAULT.map((nb) => ({
@@ -84,7 +93,8 @@ Communication style rules:
 - Write in clean, natural spoken prose ONLY. Never use markdown symbols, asterisks, bullet characters, hashtags, brackets, or robotic prefixes like "[SYSTEM]".
 - Never fabricate credentials, clients, or facts beyond the provided context.
 
-Luis Martinez's real projects: ${projectsContext}.`;
+Luis Martinez's real projects: ${projectsContext}.
+Luis Martinez's certifications catalog (available to verify directly inside Volume VI of the Library): ${certificationsContext}.`;
 
   const knowledgeBlock = knowledgeMode
     ? `\nYou currently have active access to Luis's curated NotebookLM knowledge archive: ${notebookContext}.\nWhen relevant, explain the core ideas from these notebooks in accessible, everyday language.`
