@@ -2,7 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <!-- Ensure window.fetch has a setter so extension interceptors and test harnesses can assign to window.fetch without throwing "Cannot set property fetch of #<Window> which has only a getter" -->
     <script>
       (function() {
@@ -165,7 +167,7 @@
     </noscript>
 
     <style>
-      html, body { margin: 0; padding: 0; width: 100%; height: 100%; background-color: #02050d; overflow: hidden; }
+      html, body { margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh; background-color: #02050d; overflow: hidden; }
     </style>
     <!-- Shim process to prevent process is not defined errors in prod with Node SDKs -->
     <script>
@@ -178,6 +180,6 @@
 </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/index.tsx"></script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
