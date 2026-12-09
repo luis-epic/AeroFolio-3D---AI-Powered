@@ -14,6 +14,8 @@ export default defineConfig(() => {
       host: true,
       // Allow proxied preview hosts (sandboxes, tunnels) to reach the dev server.
       allowedHosts: true,
+      // Disable HMR WebSockets in proxied single-port environments to avoid failed wss:// errors.
+      hmr: false,
     },
     // Define global constant replacements.
     // SECURITY: never inline API keys here. Anything placed in `define` is
