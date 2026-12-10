@@ -15,7 +15,7 @@ import {
   preloadAllGalleryTextures,
   subscribeGalleryTextureProgress,
 } from '../../utils/galleryTexturePreloader';
-import { playClickSound, playHoverSound } from '../../utils/soundEngine';
+import { playClickSound, playSceneHoverSound } from '../../utils/soundEngine';
 
 // Refined, balanced obsidian-and-gold museum frame proportions across all 10 library paintings
 const FRAME_BORDER = 0.056;
@@ -148,7 +148,7 @@ const MuseumFrame: React.FC<MuseumFrameProps> = ({
       onPointerOver={(e) => {
         e.stopPropagation();
         setHovered(true);
-        playHoverSound();
+        playSceneHoverSound('art');
       }}
       onPointerOut={(e) => {
         e.stopPropagation();

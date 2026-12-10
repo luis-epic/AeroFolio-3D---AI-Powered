@@ -281,18 +281,6 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
     };
     const rvfcVideo = element as VideoWithRvfc;
 
-    const scheduleVideoFrameSync = () => {
-      if (cancelled || typeof rvfcVideo.requestVideoFrameCallback !== 'function') return;
-      rvfcHandle = rvfcVideo.requestVideoFrameCallback(() => {
-        if (cancelled) return;
-        if (texture) {
-          texture.needsUpdate = true;
-        }
-        setVideoFrameReady(true);
-        scheduleVideoFrameSync();
-      });
-    };
-
     const createTextureIfNeeded = () => {
       if (texture || cancelled) return;
       texture = new VideoTexture(element);
@@ -303,23 +291,16 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
       texture.anisotropy = 4;
       texture.needsUpdate = true;
       setVideoTexture(texture);
-      scheduleVideoFrameSync();
+      if (typeof rvfcVideo.requestVideoFrameCallback === 'function') {
+        rvfcHandle = rvfcVideo.requestVideoFrameCallback(() => {
+          if (cancelled) return;
+          setVideoFrameReady(true);
+        });
+      }
     };
 
-    const finalizeReady = (hasDecodedFrame: boolean) => {
+    const completeReady = (hasDecodedFrame: boolean) => {
       if (cancelled) return;
-      if (warmupTimer !== null) {
-        window.clearTimeout(warmupTimer);
-        warmupTimer = null;
-      }
-      element.pause();
-      if (element.currentTime > 0.02) {
-        try {
-          element.currentTime = 0;
-        } catch {
-          // Ignore seek errors before metadata stabilizes
-        }
-      }
       createTextureIfNeeded();
       if (texture && element.readyState >= 2 && element.videoWidth > 0) {
         texture.needsUpdate = true;
@@ -329,6 +310,37 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
         setVideoFrameReady(true);
       }
       setVideoReady(true);
+    };
+
+    const finalizeReady = (hasDecodedFrame: boolean) => {
+      if (cancelled) return;
+      if (warmupTimer !== null) {
+        window.clearTimeout(warmupTimer);
+        warmupTimer = null;
+      }
+      element.pause();
+
+      // If warm-up advanced past frame 0, finish the seek back to keyframe 0 BEFORE
+      // lifting the loading curtain so play() never stalls flushing the H.264 decoder.
+      if (element.currentTime > 0.04) {
+        let seekDone = false;
+        const onSeekSettled = () => {
+          if (seekDone || cancelled) return;
+          seekDone = true;
+          element.removeEventListener('seeked', onSeekSettled);
+          completeReady(hasDecodedFrame);
+        };
+        element.addEventListener('seeked', onSeekSettled, { once: true });
+        warmupTimer = window.setTimeout(onSeekSettled, 280);
+        try {
+          element.currentTime = 0;
+        } catch {
+          onSeekSettled();
+        }
+        return;
+      }
+
+      completeReady(hasDecodedFrame);
     };
 
     const markReady = () => {
@@ -455,7 +467,6 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
   }, [video, onEnded]);
 
   const hasStartedOnceRef = useRef(false);
-  const lastUploadedTimeRef = useRef(-1);
 
   useEffect(() => {
     if (!video || !videoReady) return;
@@ -464,7 +475,7 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
       if (paused || document.hidden || video.ended || !video.paused) return;
       if (!hasStartedOnceRef.current) {
         hasStartedOnceRef.current = true;
-        if (video.currentTime > 0.05) {
+        if (video.currentTime > 0.12) {
           video.currentTime = 0;
         }
       }
@@ -498,16 +509,11 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
     };
   }, [video, videoReady, paused]);
 
-  // These keep the projection alive while the picture itself is frozen.
+  // Three.js VideoTexture already syncs decoded video frames via requestVideoFrameCallback
+  // natively; only keep lightweight emitter/scan animations here to avoid duplicate GPU uploads.
   useFrame((state) => {
-    if (videoTexture && video && !video.paused && video.readyState >= 2) {
-      if (video.currentTime !== lastUploadedTimeRef.current) {
-        lastUploadedTimeRef.current = video.currentTime;
-        videoTexture.needsUpdate = true;
-        if (!videoFrameReady && video.videoWidth > 0) {
-          setVideoFrameReady(true);
-        }
-      }
+    if (!videoFrameReady && videoTexture && video && video.readyState >= 2 && video.videoWidth > 0) {
+      setVideoFrameReady(true);
     }
 
     if (prefersReducedMotion) return;

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState, Suspense } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
-import { PerformanceMonitor, AdaptiveDpr } from '@react-three/drei';
-import { EffectComposer, Bloom } from '@react-three/postprocessing';
+import { NeutralToneMapping } from 'three';
 import { Section } from '../../types';
 import Experience from './Experience';
 import { glbLoadingManager, preloadAllRoomGlbs, subscribeGlbProgress } from './GlbRoomElements';
@@ -28,30 +27,6 @@ function detectSoftwareWebGL(): boolean {
     return false;
   }
 }
-
-const PostProcessingRig: React.FC<{ isSoftwareGl: boolean; lowPerf: boolean }> = ({
-  isSoftwareGl,
-  lowPerf,
-}) => {
-  const screenWidth = useThree((state) => state.size.width);
-  const isMobile = screenWidth < 768;
-
-  // Skip multi-pass post-processing composer on software WebGL, low-perf devices, or phones
-  if (isSoftwareGl || lowPerf || isMobile) return null;
-
-  return (
-    <EffectComposer enableNormalPass={false} multisampling={0}>
-      {/* Selective HDR Bloom makes cyber neons & LED fixtures glow without blurring normal textures */}
-      <Bloom
-        luminanceThreshold={1.08}
-        luminanceSmoothing={0.28}
-        mipmapBlur
-        intensity={0.72}
-        radius={0.54}
-      />
-    </EffectComposer>
-  );
-};
 
 const GalleryGpuUploader: React.FC<{
   texturesReady: boolean;
@@ -275,12 +250,11 @@ const Scene: React.FC<SceneProps> = ({
   onSceneReady,
 }) => {
   const [isSoftwareGl] = useState(detectSoftwareWebGL);
-  const [lowPerf, setLowPerf] = useState(isSoftwareGl);
   const [contextLost, setContextLost] = useState(false);
-  const [dpr, setDpr] = useState(() => {
+  const [dpr] = useState(() => {
     if (isSoftwareGl) return 1;
-    if (typeof window === 'undefined') return 1.2;
-    const maxCap = window.innerWidth < 768 ? 1.2 : 1.35;
+    if (typeof window === 'undefined') return 1.35;
+    const maxCap = window.innerWidth < 768 ? 1.25 : 1.5;
     return Math.min(window.devicePixelRatio || 1, maxCap);
   });
   const [glbProgress, setGlbProgress] = useState({ loaded: 0, total: 4 });
@@ -347,21 +321,10 @@ const Scene: React.FC<SceneProps> = ({
           preserveDrawingBuffer: false,
           alpha: false,
           powerPreference: 'high-performance',
+          toneMapping: NeutralToneMapping,
+          toneMappingExposure: 1.04,
         }}
       >
-        <PerformanceMonitor
-          onDecline={() => {
-            setDpr(1);
-            setLowPerf(true);
-          }}
-          onIncline={() => {
-            if (!isSoftwareGl) {
-              setDpr(typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1.5, 1.75) : 1.5);
-              setLowPerf(false);
-            }
-          }}
-        />
-        <AdaptiveDpr pixelated />
         <GalleryGpuUploader
           texturesReady={galleryTexProgress.ready}
           onUploaded={handleGalleryGpuReady}
@@ -402,11 +365,10 @@ const Scene: React.FC<SceneProps> = ({
             onTourStopChange={onTourStopChange}
             onTourPlayingChange={onTourPlayingChange}
             appReady={appReady}
-            lowPerf={lowPerf}
+            lowPerf={isSoftwareGl}
             onMounted={handleExperienceMounted}
             onHoloMediaReady={handleHoloMediaReady}
           />
-          <PostProcessingRig isSoftwareGl={isSoftwareGl} lowPerf={lowPerf} />
         </Suspense>
       </Canvas>
 

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { NOTEBOOK_VAULT, type NotebookEntry } from '../../data/knowledgeVault';
 import { CERTIFICATIONS_VOLUME_META } from '../../data/certificates';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
-import { playBookOpenSound, playHoverSound } from '../../utils/soundEngine';
+import { playBookOpenSound, playSceneHoverSound } from '../../utils/soundEngine';
 
 interface ShelfBookDescriptor {
   id: string;
@@ -419,7 +419,7 @@ const BookTome: React.FC<BookTomeProps> = ({
       onPointerOver={(e) => {
         e.stopPropagation();
         setHovered(true);
-        playHoverSound();
+        playSceneHoverSound('book');
       }}
       onPointerOut={(e) => {
         e.stopPropagation();

@@ -24,64 +24,181 @@ const getContext = (): AudioContext | null => {
 };
 
 // ==========================================
-// 1. UI PROCEDURAL SFX
+// 1. UI & 3D SPATIAL PROCEDURAL SFX
 // ==========================================
 
-export const playHoverSound = (): void => {
+let lastHoverAt = 0;
+let hoverNoteStep = 0;
+
+// Soft pentatonic frequencies (C5, D5, E5, G5, A5) for gentle organic gallery sweeps
+const MUSEUM_HOVER_NOTES = [523.25, 587.33, 659.25, 783.99, 880.0] as const;
+
+export type SceneSoundVariant = 'art' | 'book' | 'device';
+
+/**
+ * Refined tactile hover acoustics for 3D scene objects (paintings, books, and stations).
+ * Debounced so rapid cursor sweeps across adjacent 3D meshes never stack harshly.
+ */
+export const playSceneHoverSound = (variant: SceneSoundVariant = 'device'): void => {
+  const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (nowMs - lastHoverAt < 65) return;
+  lastHoverAt = nowMs;
+
   const ctx = getContext();
   if (!ctx) return;
+  const now = ctx.currentTime;
+
+  if (variant === 'book') {
+    // Soft vellum/paper brush whisper + subtle warm wood resonance
+    const len = Math.floor(ctx.sampleRate * 0.075);
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.sin((i / len) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1600, now);
+    filter.frequency.exponentialRampToValueAtTime(2400, now + 0.07);
+    filter.Q.value = 1.6;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0008, now);
+    gain.gain.linearRampToValueAtTime(0.016, now + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.075);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+    return;
+  }
+
+  if (variant === 'art') {
+    // Warm museum crystal/marimba touch with subtle pentatonic progression
+    const baseFreq = MUSEUM_HOVER_NOTES[hoverNoteStep % MUSEUM_HOVER_NOTES.length];
+    hoverNoteStep += 1;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1900, now);
+    filter.connect(ctx.destination);
+
+    const osc = ctx.createOscillator();
+    const overtone = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const overtoneGain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.008, now + 0.11);
+
+    overtone.type = 'triangle';
+    overtone.frequency.setValueAtTime(baseFreq * 1.5, now);
+
+    gain.gain.setValueAtTime(0.0006, now);
+    gain.gain.linearRampToValueAtTime(0.02, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.13);
+
+    overtoneGain.gain.setValueAtTime(0.0003, now);
+    overtoneGain.gain.linearRampToValueAtTime(0.005, now + 0.008);
+    overtoneGain.gain.exponentialRampToValueAtTime(0.0003, now + 0.07);
+
+    osc.connect(gain);
+    overtone.connect(overtoneGain);
+    gain.connect(filter);
+    overtoneGain.connect(filter);
+
+    osc.start(now);
+    overtone.start(now);
+    osc.stop(now + 0.14);
+    overtone.stop(now + 0.08);
+    return;
+  }
+
+  // 'device': Precision damped glass-and-metal harmonic touch for 3D stations
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(1600, now);
+  filter.connect(ctx.destination);
 
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(440, now);
+  osc.frequency.exponentialRampToValueAtTime(554.37, now + 0.065);
 
-  // High pitch sci-fi blip
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(800, ctx.currentTime);
-  osc.frequency.exponentialRampToValueAtTime(1200, ctx.currentTime + 0.05);
-
-  gain.gain.setValueAtTime(0.02, ctx.currentTime); // Very quiet
-  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.05);
+  gain.gain.setValueAtTime(0.0006, now);
+  gain.gain.linearRampToValueAtTime(0.017, now + 0.009);
+  gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.085);
 
   osc.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(filter);
+  osc.start(now);
+  osc.stop(now + 0.09);
+};
 
-  osc.start();
-  osc.stop(ctx.currentTime + 0.05);
+export const playHoverSound = (): void => {
+  playSceneHoverSound('device');
 };
 
 export const playClickSound = (): void => {
   const ctx = getContext();
   if (!ctx) return;
+  const now = ctx.currentTime;
 
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
+  // Layer 1: Warm damped wooden/magnetic detent tap (no harsh square wave)
+  const tapFilter = ctx.createBiquadFilter();
+  tapFilter.type = 'lowpass';
+  tapFilter.frequency.setValueAtTime(850, now);
+  tapFilter.connect(ctx.destination);
 
-  // Mechanical/Digital click
-  osc.type = 'square';
-  osc.frequency.setValueAtTime(200, ctx.currentTime);
-  osc.frequency.exponentialRampToValueAtTime(100, ctx.currentTime + 0.1);
+  const tapOsc = ctx.createOscillator();
+  const tapGain = ctx.createGain();
+  tapOsc.type = 'triangle';
+  tapOsc.frequency.setValueAtTime(280, now);
+  tapOsc.frequency.exponentialRampToValueAtTime(105, now + 0.055);
 
-  gain.gain.setValueAtTime(0.05, ctx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
+  tapGain.gain.setValueAtTime(0.001, now);
+  tapGain.gain.linearRampToValueAtTime(0.042, now + 0.004);
+  tapGain.gain.exponentialRampToValueAtTime(0.0006, now + 0.065);
 
-  osc.connect(gain);
-  gain.connect(ctx.destination);
+  tapOsc.connect(tapGain);
+  tapGain.connect(tapFilter);
+  tapOsc.start(now);
+  tapOsc.stop(now + 0.07);
 
-  osc.start();
-  osc.stop(ctx.currentTime + 0.1);
+  // Layer 2: Soft crystalline confirmation harmonic
+  const chimeOsc = ctx.createOscillator();
+  const chimeGain = ctx.createGain();
+  chimeOsc.type = 'sine';
+  chimeOsc.frequency.setValueAtTime(659.25, now + 0.006);
+
+  chimeGain.gain.setValueAtTime(0.0004, now + 0.006);
+  chimeGain.gain.linearRampToValueAtTime(0.014, now + 0.014);
+  chimeGain.gain.exponentialRampToValueAtTime(0.0004, now + 0.115);
+
+  chimeOsc.connect(chimeGain);
+  chimeGain.connect(ctx.destination);
+  chimeOsc.start(now + 0.006);
+  chimeOsc.stop(now + 0.12);
 };
 
 export const playTypeSound = (): void => {
   const ctx = getContext();
   if (!ctx) return;
 
-  // Key switch sound (filtered noise)
-  const bufferSize = ctx.sampleRate * 0.05; // 50ms
+  // Soft muted mechanical key switch
+  const bufferSize = Math.floor(ctx.sampleRate * 0.04);
   const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
   const data = buffer.getChannelData(0);
 
   for (let i = 0; i < bufferSize; i++) {
-    data[i] = Math.random() * 2 - 1;
+    data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
   }
 
   const noise = ctx.createBufferSource();
@@ -89,11 +206,11 @@ export const playTypeSound = (): void => {
 
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.value = 800;
+  filter.frequency.value = 720;
 
   const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0.015, ctx.currentTime); // Subtle
-  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.03);
+  gain.gain.setValueAtTime(0.012, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.0006, ctx.currentTime + 0.03);
 
   noise.connect(filter);
   filter.connect(gain);
