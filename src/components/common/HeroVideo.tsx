@@ -5,6 +5,7 @@ import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 import {
   attachHeroVideo,
+  isHeroDubMutingVideo,
   loadFullHeroVideoBlob,
   switchToFullClip,
   toMediaVolume,
@@ -120,7 +121,7 @@ const HeroVideo: React.FC<HeroVideoProps> = ({
       setUserPaused(false);
     }
     video.volume = toMediaVolume(volume);
-    video.muted = !soundOn || volume <= 0;
+    video.muted = !soundOn || volume <= 0 || isHeroDubMutingVideo();
   }, [soundOn, volume, showStill, fullyLoadedSrc]);
 
   const hasStartedOnceRef = useRef(false);

@@ -6,9 +6,12 @@ import { AI_MODELS, isLanguage, LIMITS, LOCALIZED_MESSAGES, VOICE_CONFIG } from 
 import type { KeyValueCache } from '../infra/lruCache.ts';
 import type { RateLimiter } from '../infra/rateLimiter.ts';
 
+export type TtsVoiceMode = 'assistant' | 'hero-dub';
+
 export interface TtsRequestInput {
   text?: unknown;
   language?: unknown;
+  mode?: unknown;
 }
 
 export type TtsServiceResult =
@@ -32,6 +35,7 @@ export class TtsService {
 
   async synthesize(input: TtsRequestInput, clientIp: string): Promise<TtsServiceResult> {
     const language: Language = isLanguage(input?.language) ? input.language : 'es';
+    const mode: TtsVoiceMode = input?.mode === 'hero-dub' ? 'hero-dub' : 'assistant';
     const copy = LOCALIZED_MESSAGES[language];
 
     if (typeof input?.text !== 'string') {
@@ -43,7 +47,7 @@ export class TtsService {
       return { ok: false, status: 400, error: "Field 'text' must not be empty." };
     }
 
-    const cacheKey = `${language}:${VOICE_CONFIG.maleVoiceName}:${cleaned}`;
+    const cacheKey = `${mode}:${language}:${VOICE_CONFIG.maleVoiceName}:${cleaned}`;
     const cached = this.cache.get(cacheKey);
     if (cached) {
       return { ok: true, status: 200, audio: cached, contentType: 'audio/wav' };
@@ -59,6 +63,11 @@ export class TtsService {
       return { ok: false, status: 503, error: copy.unavailable };
     }
 
+    const voiceStyle =
+      mode === 'hero-dub'
+        ? VOICE_CONFIG.heroDubStyleByLanguage[language]
+        : VOICE_CONFIG.styleByLanguage[language];
+
     const requestModel = (model: string) =>
       ttsAi.models.generateContent({
         model,
@@ -69,7 +78,7 @@ export class TtsService {
               {
                 text: cleaned,
                 speechMetadata: {
-                  style: VOICE_CONFIG.styleByLanguage[language],
+                  style: voiceStyle,
                 },
               },
             ],

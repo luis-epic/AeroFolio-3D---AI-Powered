@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { RotateCcw, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { Captions, RotateCcw, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { HERO_MEDIA, HERO_SPLIT_QUERY } from '../../config/constants';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { useHeroMediaSync } from '../../hooks/useHeroMediaSync';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { playHoverSound } from '../../utils/soundEngine';
+import { playClickSound, playHoverSound } from '../../utils/soundEngine';
+import HeroSubtitles from './HeroSubtitles';
 
 export interface HeroCopy {
   role: string;
@@ -39,8 +42,30 @@ const Hero: React.FC<HeroProps> = ({
   onChangeVolume,
   liteMode = false,
 }) => {
+  const { language } = useLanguage();
   const isSplit = useMediaQuery(HERO_SPLIT_QUERY);
   const [hovered, setHovered] = useState(false);
+  const [captionsEnabled, setCaptionsEnabled] = useState(true);
+
+  const { activeSubtitle } = useHeroMediaSync({
+    language,
+    soundOn,
+    volume,
+    hidden,
+  });
+
+  const captionsLabel =
+    language === 'es'
+      ? captionsEnabled
+        ? 'Ocultar subtítulos'
+        : 'Mostrar subtítulos'
+      : language === 'zh'
+        ? captionsEnabled
+          ? '隐藏字幕'
+          : '显示字幕'
+        : captionsEnabled
+          ? 'Hide subtitles'
+          : 'Show subtitles';
 
   const effectiveVolume = soundOn ? volume : 0;
   const volumePct = Math.round(volume * 100);
@@ -135,7 +160,7 @@ const Hero: React.FC<HeroProps> = ({
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse') setHovered(false);
         }}
-        className={`pointer-events-auto fixed z-40 ${cornerPosClass}`}
+        className={`pointer-events-auto fixed z-40 flex items-center gap-1.5 ${cornerPosClass}`}
       >
         <button
           type="button"
@@ -148,6 +173,26 @@ const Hero: React.FC<HeroProps> = ({
           className={`inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-[#060a14]/72 shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-all duration-150 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/80 ${iconToneClass}`}
         >
           <SoundIcon aria-hidden="true" strokeWidth={1.75} className="h-3.5 w-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            playClickSound();
+            setCaptionsEnabled((prev) => !prev);
+          }}
+          onMouseEnter={playHoverSound}
+          aria-pressed={captionsEnabled}
+          aria-label={captionsLabel}
+          title={captionsLabel}
+          data-sound-toggle
+          className={`inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-[#060a14]/72 shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-all duration-150 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/80 ${
+            captionsEnabled
+              ? 'text-cyan-300/95 hover:border-cyan-400/35 hover:bg-cyan-400/15 hover:text-cyan-200'
+              : 'text-slate-400 hover:border-white/20 hover:bg-white/10 hover:text-slate-200'
+          }`}
+        >
+          <Captions aria-hidden="true" strokeWidth={1.75} className="h-3.5 w-3.5" />
         </button>
 
         {/* Discreet hover-only volume adjuster so saved volume can be refined without clutter */}
@@ -195,6 +240,11 @@ const Hero: React.FC<HeroProps> = ({
             <div aria-hidden="true" />
           </div>
         </div>
+        <HeroSubtitles
+          text={activeSubtitle}
+          language={language}
+          visible={captionsEnabled && !hidden}
+        />
         {cornerAudioControl}
       </>
     );
@@ -215,6 +265,11 @@ const Hero: React.FC<HeroProps> = ({
       >
         {content}
       </div>
+      <HeroSubtitles
+        text={activeSubtitle}
+        language={language}
+        visible={captionsEnabled && !hidden}
+      />
       {cornerAudioControl}
     </>
   );

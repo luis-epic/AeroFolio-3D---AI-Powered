@@ -129,16 +129,44 @@ export const setHeroVolume = (uiVolume: number): number => {
   return currentUiVolume;
 };
 
+type HeroVideoListener = (video: HTMLVideoElement | null) => void;
+const heroVideoListeners = new Set<HeroVideoListener>();
+let heroDubMutingVideo = false;
+
+export const isHeroDubMutingVideo = (): boolean => heroDubMutingVideo;
+
+export const setHeroDubMutingVideo = (active: boolean): void => {
+  heroDubMutingVideo = active;
+  if (element) {
+    if (active) {
+      element.muted = true;
+    }
+  }
+};
+
+export const subscribeHeroVideoElement = (cb: HeroVideoListener): (() => void) => {
+  heroVideoListeners.add(cb);
+  cb(element);
+  return () => {
+    heroVideoListeners.delete(cb);
+  };
+};
+
 export const hasHeroVideo = (): boolean => element !== null;
 
 export const isHeroAudioAudible = (): boolean =>
-  Boolean(element && !element.paused && !element.muted && element.volume > 0);
+  Boolean(element && !element.paused && ((!element.muted && element.volume > 0) || heroDubMutingVideo));
 
 export const attachHeroVideo = (video: HTMLVideoElement): (() => void) => {
   video.volume = getEffectiveHeroMediaVolume();
   element = video;
+  heroVideoListeners.forEach((cb) => cb(element));
   return () => {
-    if (element === video) element = null;
+    if (element === video) {
+      element = null;
+      heroDubMutingVideo = false;
+      heroVideoListeners.forEach((cb) => cb(null));
+    }
   };
 };
 
@@ -158,7 +186,7 @@ export const playHeroWithSound = (): boolean => {
     element.pause();
   }
   element.volume = getEffectiveHeroMediaVolume();
-  element.muted = currentUiVolume <= 0;
+  element.muted = currentUiVolume <= 0 || heroDubMutingVideo;
   element.loop = false;
   element.currentTime = 0;
   // A refusal is handled by the component that owns the element.
@@ -174,7 +202,7 @@ export const unmuteHeroInPlace = (): boolean => {
   if (!element) return false;
   switchToFullClip(element);
   element.volume = getEffectiveHeroMediaVolume();
-  element.muted = currentUiVolume <= 0;
+  element.muted = currentUiVolume <= 0 || heroDubMutingVideo;
   if (element.ended) {
     element.currentTime = 0;
   }

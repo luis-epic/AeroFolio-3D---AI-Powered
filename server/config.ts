@@ -14,6 +14,11 @@ export const VOICE_CONFIG = {
     en: 'Formal, calm, warm, and articulate young adult male presenter voice. Measured, welcoming studio pacing with clear, reassuring explanations tailored for curious non-technical listeners.',
     zh: '正式、沉稳、温暖且吐字清晰的年轻男性演讲者声音。语速从容，富有解释感与亲和力，面向非技术背景的好奇听众清晰讲解。',
   } satisfies Record<Language, string>,
+  heroDubStyleByLanguage: {
+    es: 'Voz masculina serena, cinematográfica y pausada de presentador en una introducción breve de estudio, con pausas naturales entre frases.',
+    en: 'Calm, poised, unhurried young male keynote presenter delivering a cinematic 9-second opening introduction on camera. Deliberate studio cadence, warm resonant tone, and brief natural pauses at every comma and sentence boundary.',
+    zh: '沉稳、自信、从容不迫的年轻男性主题演讲者声音，正在镜头前进行约九秒的开场致词。节奏舒缓大气，吐字清晰温润，在每个逗号和句号处留出自然的停顿感。',
+  } satisfies Record<Language, string>,
 } as const;
 
 export const LIMITS = {

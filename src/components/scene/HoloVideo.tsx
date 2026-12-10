@@ -18,6 +18,7 @@ import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 import {
   attachHeroVideo,
   getEffectiveHeroMediaVolume,
+  isHeroDubMutingVideo,
   loadFullHeroVideoBlob,
   switchToFullClip,
   toMediaVolume,
@@ -452,12 +453,12 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
     }
   }, [imageReady, videoReady, showStill]);
 
-  // Keep audio volume and mute state synchronized once ready (never unmute before reveal).
+  // Keep audio volume and mute state synchronized once ready (never unmute before reveal or while dubbed).
   useEffect(() => {
     if (!video || !videoReady) return;
     if (soundOn) switchToFullClip(video);
     video.volume = toMediaVolume(volume);
-    video.muted = paused || !soundOn || volume <= 0;
+    video.muted = paused || !soundOn || volume <= 0 || isHeroDubMutingVideo();
   }, [video, videoReady, paused, soundOn, volume]);
 
   useEffect(() => {
@@ -480,7 +481,7 @@ const HoloVideo: React.FC<HoloVideoProps> = ({
         }
       }
       video.volume = toMediaVolume(volumeRef.current);
-      video.muted = !soundOnRef.current || volumeRef.current <= 0;
+      video.muted = !soundOnRef.current || volumeRef.current <= 0 || isHeroDubMutingVideo();
 
       // Start immediately on reveal. If unmuted autoplay is refused by browser policy,
       // retry muted in the exact same microtask so playback begins with zero delay.
